@@ -218,3 +218,57 @@ fn since_and_until_enumerate_only_conversations_inside_the_range() {
     assert_eq!(session_ids(&july), vec!["c2"]);
     assert_eq!(session_ids(&at_boundary), vec!["c1", "c2"]); // until datetime, inclusive
 }
+
+#[test]
+fn conversations_left_only_in_ai_queries_or_blocks_are_enumerated_and_gathered() {
+    // Given — c1 is in agent_conversations; Warp has dropped c-old and c-cmd from the agent tables
+    let (_tmp, db_path, db) = setup();
+    seed_conversation(&db, "c1", Some("2026-09-10 08:00:00"));
+    seed_query(&db, query("c-old", "2026-06-12 09:00:00.000000", "an old prompt"));
+    seed_query(&db, query("c-old", "2026-06-12 09:05:00.000000", "a later prompt"));
+    seed_block(
+        &db,
+        BlockSeed {
+            conversation_id: "c-cmd",
+            start_ts: "2026-06-20 10:00:00.000000",
+            command: Some("cargo test"),
+            ..BlockSeed::default()
+        },
+    );
+
+    // When
+    let read = read_sessions(&db_path, ReadSessionsOptions::default());
+
+    // Then
+    let stamps: Vec<(&str, Option<&str>)> = read
+        .sessions
+        .iter()
+        .map(|s| (s.conversation_id.as_str(), s.last_modified.as_deref()))
+        .collect();
+    assert_eq!(
+        stamps,
+        vec![
+            ("c-old", Some("2026-06-12 09:05:00.000000")),
+            ("c-cmd", Some("2026-06-20 10:00:00.000000")),
+            ("c1", Some("2026-09-10 08:00:00")),
+        ]
+    );
+    let old_kinds: Vec<EventKind> = read
+        .reads
+        .get(&"c-old".to_string())
+        .expect("c-old gathered")
+        .drafts
+        .iter()
+        .map(|d| d.kind)
+        .collect();
+    assert_eq!(old_kinds, vec![EventKind::Query, EventKind::Query]);
+    let cmd_kinds: Vec<EventKind> = read
+        .reads
+        .get(&"c-cmd".to_string())
+        .expect("c-cmd gathered")
+        .drafts
+        .iter()
+        .map(|d| d.kind)
+        .collect();
+    assert_eq!(cmd_kinds, vec![EventKind::Command]);
+}
