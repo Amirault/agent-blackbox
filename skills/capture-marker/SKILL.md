@@ -5,7 +5,7 @@ description: Emit a CAPTURE_MARKER no-op at the start of a task so this session 
 
 # Capture marker
 
-Paths assume `$AGENT_CAPTURE_HOME` points at where you cloned this repository (e.g. `export AGENT_CAPTURE_HOME=~/tools/agent-session-capture`); substitute the real path if it is unset.
+Paths assume `$AGENT_BLACKBOX_HOME` points at where you cloned this repository (e.g. `export AGENT_BLACKBOX_HOME=~/tools/agent-blackbox`); substitute the real path if it is unset.
 
 ## 1. Emit the marker (start of the task)
 
@@ -39,7 +39,7 @@ is read with `--source langfuse`, credentials from `LANGFUSE_*` or
 `~/.config/langfuse/capture.env`.
 
 ```bash
-$AGENT_CAPTURE_HOME/capture.sh --id <id> --source <session_source>
+$AGENT_BLACKBOX_HOME/capture.sh --id <id> --source <session_source>
 ```
 
 It writes or merges `.agent-captures/<id>.jsonl` (`.agent-captures/langfuse/<id>.jsonl` for

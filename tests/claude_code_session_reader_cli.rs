@@ -1,6 +1,6 @@
 //! Port of the CLI case of `claudeCodeSessionReader.test.ts`.
 
-use agent_session_capture::{adapters, domain, js};
+use agent_blackbox::{adapters, domain, js};
 mod common;
 #[path = "../src/tests/fixtures/mod.rs"]
 mod fixtures;

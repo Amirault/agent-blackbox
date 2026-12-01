@@ -1,7 +1,7 @@
 //! Port of `langfuseEndToEnd.test.ts`: CLI -> client -> loopback v2 endpoint -> sink,
 //! and the default store `capture.sh` picks for `--source langfuse`.
 
-use agent_session_capture::{adapters, domain, js};
+use agent_blackbox::{adapters, domain, js};
 mod common;
 #[path = "../src/tests/fixtures/mod.rs"]
 mod fixtures;
@@ -431,7 +431,7 @@ fn sessions_with_an_api_answering_401_exits_1_and_leaves_the_stored_file_untouch
 // capture.sh store for --source langfuse
 //
 // The TS test replaced `node_modules/.bin/tsx` with a script printing its
-// arguments; the Rust capture.sh runs `AGENT_CAPTURE_BIN` when set (no
+// arguments; the Rust capture.sh runs `AGENT_BLACKBOX_BIN` when set (no
 // build), so that is the argument-printing stand-in here.
 
 /// A copy of capture.sh in a non-git tree, and a binary that prints the arguments it receives.
@@ -463,7 +463,7 @@ fn assert_default_store(capture_args: &[&str], expected_store: &str) {
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", tmp.path())
-        .env("AGENT_CAPTURE_BIN", &bin)
+        .env("AGENT_BLACKBOX_BIN", &bin)
         .output()
         .expect("run capture.sh");
 

@@ -1,4 +1,4 @@
-//! agent-session-capture: export every coding-agent conversation tagged with
+//! agent-blackbox: export every coding-agent conversation tagged with
 //! a `CAPTURE_MARKER` id — from Claude Code, Hermes, Warp or Langfuse — as one
 //! chronological JSONL, or every conversation of a store with `--sessions`.
 //!

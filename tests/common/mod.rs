@@ -25,7 +25,7 @@ impl From<Output> for CliResult {
 /// variables (every `LANGFUSE_*` variable is always removed, and `HOME` must
 /// be set by callers that read credentials).
 pub fn run_cli(args: &[&str], cwd: &str, env: &[(&str, &str)]) -> CliResult {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_agent-session-capture"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_agent-blackbox"));
     command.args(args).current_dir(cwd);
     for (name, _) in std::env::vars() {
         if name.starts_with("LANGFUSE_") {
