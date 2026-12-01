@@ -17,7 +17,6 @@
 //! it recovered with `complete: false` (callers flag confidence "heuristic").
 
 use crate::js::buffer::base64_decode;
-use crate::js::spread_push;
 use crate::js::string::utf16_len;
 
 /// One recovered string.
@@ -155,7 +154,7 @@ fn walk(buf: &[u8], prefix: &str, depth: usize) -> Result<WalkResult, String> {
                 // The original appended with `nodes.push(...inner)`, which V8
                 // rejects for a huge `inner`: the task is then skipped. Real task
                 // blobs stay far below the bound (≤ 25k nodes) or far above it.
-                spread_push(&mut nodes, interpret_length_delimited(data, &field_path, depth)?.nodes)?;
+                nodes.extend(interpret_length_delimited(data, &field_path, depth)?.nodes);
             }
             _ => {
                 // Group / unknown wire types (3, 4, 6, 7) -> stop.

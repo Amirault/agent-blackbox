@@ -96,3 +96,17 @@ fn raw_mode_retains_uuids_and_tokens_without_filtering() {
     let values: Vec<&str> = walked.nodes.iter().map(|n| n.value.as_str()).collect();
     assert_eq!(values, vec![uuid, token]);
 }
+
+#[test]
+fn a_nested_message_with_more_than_124k_strings_is_walked_whole() {
+    // Given — one nested message holding 130,000 strings, past V8's spread-argument limit
+    let inner: Vec<u8> = (0..130_000).flat_map(|_| encode_string(1, "x")).collect();
+    let blob = encode_message(2, &inner);
+
+    // When
+    let walked = walk_protobuf(&blob).expect("a large task blob is walked, not rejected");
+
+    // Then
+    assert!(walked.complete);
+    assert_eq!(walked.nodes.len(), 130_000);
+}
