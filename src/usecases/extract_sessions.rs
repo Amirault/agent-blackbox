@@ -9,7 +9,6 @@ use crate::domain::ordered_map::OrderedMap;
 use crate::domain::ports::{ReadSessionsOptions, SessionReader, SessionStore, StoredSessionEntry};
 use crate::domain::session_grep::SessionGrep;
 use crate::domain::source_errors::ReadError;
-use crate::js::date;
 
 pub struct ExtractSessionsOptions {
     /// The run's source (drives the stored-file guards).
@@ -22,6 +21,8 @@ pub struct ExtractSessionsOptions {
     pub grep: Option<String>,
     /// When true, replace stored session files instead of merging with them.
     pub no_merge: bool,
+    /// When this run happened (ISO-8601 UTC), stamped on every written header.
+    pub extracted_at: String,
 }
 
 /// Orchestrate the session export from a SessionReader into a SessionStore:
@@ -45,6 +46,7 @@ pub fn extract_sessions(
         conversation,
         grep,
         no_merge,
+        extracted_at,
     } = options;
     let session_grep = grep.as_deref().map(SessionGrep::new);
 
@@ -90,7 +92,6 @@ pub fn extract_sessions(
             let stored_file = store.load(entry).map_err(ReadError::Other)?;
             events = merge_event_lists(&stored_file.events, &events);
         }
-        let extracted_at = date::to_iso_string(date::now_ms()).expect("valid date");
         built.push((
             SessionHeader::fresh(cid, source, gather.last_modified.as_deref(), &extracted_at)
                 .with_user(gather.user.as_deref()),

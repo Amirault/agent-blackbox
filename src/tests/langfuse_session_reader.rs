@@ -566,6 +566,7 @@ fn extract_sessions_rerun_reports_the_exported_session_unchanged_without_fetchin
                 grep: None,
                 conversation: None,
                 no_merge: false,
+                extracted_at: "2026-12-01T09:30:00.000Z".to_string(),
             },
         )
         .expect("extract sessions")
@@ -635,6 +636,7 @@ fn header_of_session_run_by(user: &str) -> Object {
             grep: None,
             conversation: None,
             no_merge: false,
+            extracted_at: "2026-12-01T09:30:00.000Z".to_string(),
         },
     )
     .expect("extract sessions");

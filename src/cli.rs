@@ -15,6 +15,7 @@ use crate::domain::models::Source;
 use crate::domain::ports::SessionReader;
 use crate::domain::stamps::{parse_since_utc, parse_until_utc};
 use crate::format_run_report::{RunReport, format_session_report};
+use crate::js::date;
 use crate::usecases::extract_sessions::{ExtractSessionsOptions, extract_sessions};
 
 /// Parsed command line.
@@ -264,6 +265,9 @@ pub fn run(argv: &[String]) -> Outcome {
 /// The export: exit 2 for a source configuration error (missing
 /// Langfuse credentials), 1 for a read failure or zero sessions, 0 otherwise.
 fn export_sessions(args: &CliArgs, source: Source) -> Outcome {
+    let Some(extracted_at) = date::to_iso_string(date::now_ms()) else {
+        return Outcome::error(vec!["error: the system clock is out of range".to_string()], 1);
+    };
     let reader = reader_for(args, source);
     let store = JsonlSessionStore::new(args.out.as_deref().unwrap_or("out"));
     let summary = extract_sessions(
@@ -276,6 +280,7 @@ fn export_sessions(args: &CliArgs, source: Source) -> Outcome {
             grep: args.grep.clone(),
             conversation: args.conversation.clone(),
             no_merge: args.no_merge,
+            extracted_at,
         },
     );
     match summary {
