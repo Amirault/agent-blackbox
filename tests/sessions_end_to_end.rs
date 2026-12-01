@@ -1,6 +1,6 @@
 //! Port of `sessionsEndToEnd.test.ts`: the real CLI in `--sessions` mode.
 
-use agent_session_capture::{adapters, domain, js};
+use agent_blackbox::{adapters, domain, js};
 mod common;
 #[path = "../src/tests/fixtures/mod.rs"]
 mod fixtures;

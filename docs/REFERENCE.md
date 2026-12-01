@@ -126,14 +126,14 @@ For `--source warp`, the default Warp DB path is:
 ## Install
 
 ```bash
-git clone https://github.com/Amirault/agent-session-capture.git
-cd agent-session-capture
-cargo install --locked --path .   # puts agent-session-capture on your PATH (~/.cargo/bin)
+git clone https://github.com/Amirault/agent-blackbox.git
+cd agent-blackbox
+cargo install --locked --path .   # puts agent-blackbox on your PATH (~/.cargo/bin)
 ```
 
-`capture.sh` does not need the install step: it builds `target/release/agent-session-capture`
+`capture.sh` does not need the install step: it builds `target/release/agent-blackbox`
 with `cargo build --release` on first use (and again after the sources change). Without
-`cargo`, it falls back to an `agent-session-capture` binary on `PATH`; set `AGENT_CAPTURE_BIN`
+`cargo`, it falls back to an `agent-blackbox` binary on `PATH`; set `AGENT_BLACKBOX_BIN`
 to run a prebuilt binary explicitly (e.g. one built on another machine of the same platform:
 the binary is self-contained, SQLite included).
 
@@ -142,27 +142,27 @@ the binary is self-contained, SQLite included).
 Go through the `capture.sh` wrapper from **your project's** directory:
 
 ```bash
-/path/to/agent-session-capture/capture.sh --id <id> --source claude-code
+/path/to/agent-blackbox/capture.sh --id <id> --source claude-code
 ```
 
 It builds the release binary on first use, runs the CLI from your current directory
 and defaults `--out` to the **main git checkout's** `.agent-captures/` store, so a capture made
 in a disposable git worktree survives the worktree's removal. Set
-`AGENT_CAPTURE_CARGO_RUNNER="mise exec rust@stable --"` (or similar) to run cargo through a version
-manager, or `AGENT_CAPTURE_BIN=/path/to/agent-session-capture` to use a prebuilt binary.
+`AGENT_BLACKBOX_CARGO_RUNNER="mise exec rust@stable --"` (or similar) to run cargo through a version
+manager, or `AGENT_BLACKBOX_BIN=/path/to/agent-blackbox` to use a prebuilt binary.
 Every other flag is passed through; an explicit `--out` wins.
 
-The raw binary (`agent-session-capture …`) resolves the default `--out out` relative to the cwd it
+The raw binary (`agent-blackbox …`) resolves the default `--out out` relative to the cwd it
 is run from.
 
 ### Extract one capture from Warp
 
 ```bash
-agent-session-capture --id <id> --source warp
+agent-blackbox --id <id> --source warp
 # custom output directory
-agent-session-capture --id <id> --source warp --out /tmp/bundles
+agent-blackbox --id <id> --source warp --out /tmp/bundles
 # point at a specific DB (debugging)
-agent-session-capture --id <id> --source warp --db-path /path/to/warp.sqlite
+agent-blackbox --id <id> --source warp --db-path /path/to/warp.sqlite
 ```
 
 ### Extract one capture from Claude Code
@@ -172,12 +172,12 @@ Claude Code stores transcripts as JSONL files under
 `CAPTURE_MARKER` no-op command must have been emitted in each session.
 
 ```bash
-agent-session-capture \
+agent-blackbox \
   --source claude-code \
   --id <id>
 
 # custom transcript root (debugging / fixture / copied Claude home)
-agent-session-capture \
+agent-blackbox \
   --source claude-code \
   --claude-root /path/to/.claude/projects \
   --id <id>
@@ -189,12 +189,12 @@ Hermes stores every profile's sessions in `<HERMES_HOME>/state.db`. A shell tool
 inherits the current profile's `HERMES_HOME`, so this works directly from Hermes:
 
 ```bash
-agent-session-capture \
+agent-blackbox \
   --source hermes \
   --id <id>
 
 # explicit SQLite-consistent backup / fixture
-agent-session-capture \
+agent-blackbox \
   --source hermes \
   --hermes-db-path /path/to/state.db \
   --id <id>
@@ -213,9 +213,9 @@ file, else `~/.config/langfuse/capture.env` (dotenv lines; keep it outside any
 repository). Key values are never printed nor written to a bundle.
 
 ```bash
-/path/to/agent-session-capture/capture.sh --id <id> --source langfuse
+/path/to/agent-blackbox/capture.sh --id <id> --source langfuse
 # explicit credentials file
-/path/to/agent-session-capture/capture.sh --id <id> --source langfuse --langfuse-env /path/to/capture.env
+/path/to/agent-blackbox/capture.sh --id <id> --source langfuse --langfuse-env /path/to/capture.env
 ```
 
 `capture.sh` stores Langfuse bundles in the `langfuse/` sub-store
@@ -236,8 +236,8 @@ and its current login (`oz run get <run-id> --output-format json`, then
 `{"run": <oz run get>, "conversation": <oz run conversation get>}`.
 
 ```bash
-/path/to/agent-session-capture/capture.sh --id <id> --source oz --oz-runs <run-id>,<run-id>
-/path/to/agent-session-capture/capture.sh --sessions --source oz --oz-dir ./oz-runs
+/path/to/agent-blackbox/capture.sh --id <id> --source oz --oz-runs <run-id>,<run-id>
+/path/to/agent-blackbox/capture.sh --sessions --source oz --oz-dir ./oz-runs
 ```
 
 `capture.sh` stores them in the `oz/` sub-store (`.agent-captures/oz/<id>.jsonl`).
@@ -310,12 +310,12 @@ for history you never tagged and as a safety net against marker-binding decay.
 Every source implements it.
 
 ```bash
-agent-session-capture --sessions --source warp
+agent-blackbox --sessions --source warp
 # custom output directory / explicit DB
-agent-session-capture --sessions --source warp --out /tmp/sessions --db-path /path/to/warp.sqlite
+agent-blackbox --sessions --source warp --out /tmp/sessions --db-path /path/to/warp.sqlite
 # recent conversations only, or exactly one
-agent-session-capture --sessions --source warp --since 2026-07-01
-agent-session-capture --sessions --source warp --conversation <cid>
+agent-blackbox --sessions --source warp --since 2026-07-01
+agent-blackbox --sessions --source warp --conversation <cid>
 ```
 
 With `--source claude-code` (transcripts under `--claude-root`, default
@@ -325,7 +325,7 @@ events join their parent's file. Its stamp is the latest mtime of those files
 (ISO-8601 UTC), and events map exactly as in marker mode:
 
 ```bash
-agent-session-capture --sessions --source claude-code --since 2026-10-01
+agent-blackbox --sessions --source claude-code --since 2026-10-01
 # wrote out/sessions/<sessionId>.jsonl (N events)
 ```
 
@@ -338,7 +338,7 @@ every event carries the root's id as its conversation, and events map exactly
 as in marker mode:
 
 ```bash
-agent-session-capture --sessions --source hermes --since 2026-10-01
+agent-blackbox --sessions --source hermes --since 2026-10-01
 # wrote out/sessions/<root session id>.jsonl (N events)
 ```
 
@@ -355,7 +355,7 @@ cutoff. `capture.sh` stores them in the `langfuse/` sub-store
 (`.agent-captures/langfuse/sessions/<id>.jsonl`):
 
 ```bash
-/path/to/agent-session-capture/capture.sh --sessions --source langfuse --since 2026-10-01
+/path/to/agent-blackbox/capture.sh --sessions --source langfuse --since 2026-10-01
 # wrote …/.agent-captures/langfuse/sessions/<sessionId or traceId>.jsonl (N events)
 ```
 
@@ -620,7 +620,7 @@ are sibling adapters implementing both `ConversationReader` and `SessionReader`.
 ## Develop
 
 ```bash
-cargo build --release              # target/release/agent-session-capture
+cargo build --release              # target/release/agent-blackbox
 cargo test                         # unit + CLI integration tests
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
 cargo run --example gen-schema-lookup  # download the Warp protos at the pinned rev and generate generated/proto_schema.rs

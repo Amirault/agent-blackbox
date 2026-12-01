@@ -1,6 +1,6 @@
 //! Port of `endToEnd.test.ts`: the real CLI against fixture Warp DBs.
 
-use agent_session_capture::{adapters, domain, js};
+use agent_blackbox::{adapters, domain, js};
 mod common;
 #[path = "../src/tests/fixtures/mod.rs"]
 mod fixtures;

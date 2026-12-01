@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# capture.sh — run agent-session-capture from any directory of your project.
+# capture.sh — run agent-blackbox from any directory of your project.
 #
 # Usage: capture.sh --id <capture-id> --source warp|claude-code|hermes|langfuse|oz [cli flags...]
 #        capture.sh --sessions --source warp|claude-code|hermes|langfuse|oz [cli flags...]
@@ -14,8 +14,8 @@
 #   --source langfuse and --source oz use their langfuse/ and oz/ sub-stores, so an id keeps
 #   one bundle per source (and --sessions files land in <sub-store>/sessions/). An explicit
 #   --out wins.
-# - Set AGENT_CAPTURE_CARGO_RUNNER (e.g. "mise exec rust@1.99.1 --") to run cargo through a
-#   version manager, or AGENT_CAPTURE_BIN to use a prebuilt binary.
+# - Set AGENT_BLACKBOX_CARGO_RUNNER (e.g. "mise exec rust@1.99.1 --") to run cargo through a
+#   version manager, or AGENT_BLACKBOX_BIN to use a prebuilt binary.
 set -euo pipefail
 
 # Resolve symlinks (bash 3.2 compatible) so `ln -s .../capture.sh ~/bin/cap` works.
@@ -28,7 +28,7 @@ done
 TOOL_DIR="$(cd "$(dirname "${SRC}")" && pwd)"
 
 # shellcheck disable=SC2206 # intentional word splitting of the runner prefix
-RUNNER=(${AGENT_CAPTURE_CARGO_RUNNER:-})
+RUNNER=(${AGENT_BLACKBOX_CARGO_RUNNER:-})
 
 run() {
   if [[ ${#RUNNER[@]} -gt 0 ]]; then
@@ -49,9 +49,9 @@ default_store() {
   fi
 }
 
-BIN="${AGENT_CAPTURE_BIN:-${TOOL_DIR}/target/release/agent-session-capture}"
+BIN="${AGENT_BLACKBOX_BIN:-${TOOL_DIR}/target/release/agent-blackbox}"
 needs_build() {
-  [[ -n "${AGENT_CAPTURE_BIN:-}" ]] && return 1
+  [[ -n "${AGENT_BLACKBOX_BIN:-}" ]] && return 1
   [[ ! -x "${BIN}" ]] && return 0
   # Rebuild when a source changed since the last build (e.g. after a git pull).
   [[ -n "$(find "${TOOL_DIR}/src" "${TOOL_DIR}/Cargo.toml" "${TOOL_DIR}/Cargo.lock" "${TOOL_DIR}/build.rs" \
@@ -59,8 +59,8 @@ needs_build() {
 }
 if needs_build; then
   if [[ ${#RUNNER[@]} -eq 0 ]] && ! command -v cargo >/dev/null 2>&1; then
-    if [[ ! -x "${BIN}" ]] && command -v agent-session-capture >/dev/null 2>&1; then
-      BIN="$(command -v agent-session-capture)"
+    if [[ ! -x "${BIN}" ]] && command -v agent-blackbox >/dev/null 2>&1; then
+      BIN="$(command -v agent-blackbox)"
     elif [[ ! -x "${BIN}" ]]; then
       echo "capture.sh: cargo not found — install Rust (https://rustup.rs) or the binary (cargo install --path ${TOOL_DIR})" >&2
       exit 1

@@ -1,12 +1,12 @@
 <div align="center">
 
-# 🔖 agent-session-capture
+# ✈️ agent-blackbox
 
-### Tag an AI coding session. Get the whole conversation back.
+### The black box of your coding agents. Tag a session, get the whole conversation back.
 
 Claude Code · Hermes · Warp (incl. headless `oz` runs) · Langfuse → one chronological, greppable JSONL.
 
-[![CI](https://github.com/Amirault/agent-session-capture/actions/workflows/ci.yml/badge.svg)](https://github.com/Amirault/agent-session-capture/actions/workflows/ci.yml)
+[![CI](https://github.com/Amirault/agent-blackbox/actions/workflows/ci.yml/badge.svg)](https://github.com/Amirault/agent-blackbox/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Rust](https://img.shields.io/badge/rust-stable-b7410e)
 
@@ -40,8 +40,8 @@ the prompts, commands and export output are real.
 **0 · Install once** ([Rust](https://rustup.rs) toolchain, for `cargo`)
 
 ```bash
-git clone https://github.com/Amirault/agent-session-capture.git ~/tools/agent-session-capture
-cd ~/tools/agent-session-capture && cargo build --release   # optional: capture.sh builds it on first use
+git clone https://github.com/Amirault/agent-blackbox.git ~/tools/agent-blackbox
+cd ~/tools/agent-blackbox && cargo build --release   # optional: capture.sh builds it on first use
 ```
 
 **1 · Tag the session** — paste this into your agent chat, changing the name:
@@ -57,7 +57,7 @@ session is tagged. Repeat in every session of the same task, with the **same nam
 **2 · Export** — from your project folder, naming the agent you used:
 
 ```bash
-~/tools/agent-session-capture/capture.sh --id checkout-bug --source claude-code
+~/tools/agent-blackbox/capture.sh --id checkout-bug --source claude-code
 # wrote /your/project/.agent-captures/checkout-bug.jsonl (199 events, 3 conversations)
 ```
 
@@ -106,7 +106,7 @@ Already finished, or never tagged the session? `--sessions` skips the marker ent
 **every conversation** in the store — one JSONL file per conversation, no `capture_id`/`label`:
 
 ```bash
-~/tools/agent-session-capture/capture.sh --sessions --source warp
+~/tools/agent-blackbox/capture.sh --sessions --source warp
 # wrote .agent-captures/sessions/<conversation-id>.jsonl (N events)
 # …
 # 87 sessions: 3 written, 84 unchanged, 0 untouched
@@ -149,8 +149,8 @@ answers, no conversation — so `--source warp` cannot bind it. Warp's server ke
 first lines of `oz agent run` — or point at a directory of runs saved earlier:
 
 ```bash
-~/tools/agent-session-capture/capture.sh --id checkout-bug --source oz --oz-runs <run-id>,<run-id>
-~/tools/agent-session-capture/capture.sh --sessions --source oz --oz-dir ./oz-runs   # {"run":…,"conversation":…} per *.json
+~/tools/agent-blackbox/capture.sh --id checkout-bug --source oz --oz-runs <run-id>,<run-id>
+~/tools/agent-blackbox/capture.sh --sessions --source oz --oz-dir ./oz-runs   # {"run":…,"conversation":…} per *.json
 ```
 
 Tag the run as usual: the agent runs `: CAPTURE_MARKER v=1 id=checkout-bug` as its own command.
@@ -281,7 +281,7 @@ to download them and get readable paths, then rebuild ([details](docs/REFERENCE.
 ```bash
 cargo test                                   # fixture-based, no real session store needed
 cargo clippy --all-targets -- -D warnings
-cargo install --locked --path .              # the raw agent-session-capture binary on your PATH
+cargo install --locked --path .              # the raw agent-blackbox binary on your PATH
 ```
 
 [MIT](LICENSE) — made by [@Amirault](https://github.com/Amirault).

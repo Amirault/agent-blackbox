@@ -1,7 +1,7 @@
 //! `--source oz` end to end: saved runs (`--oz-dir`) and live runs (`--oz-runs`,
 //! through a fake `oz` executable on `PATH`).
 
-use agent_session_capture::{adapters, domain, js};
+use agent_blackbox::{adapters, domain, js};
 mod common;
 #[path = "../src/tests/fixtures/mod.rs"]
 mod fixtures;

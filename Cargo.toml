@@ -1,17 +1,17 @@
 [package]
-name = "agent-session-capture"
+name = "agent-blackbox"
 version = "0.2.0"
 edition = "2024"
-description = "Export every coding-agent conversation tagged with an id — from Claude Code, Hermes, Warp or Langfuse — as one chronological JSONL, using a shareable CAPTURE_MARKER no-op."
+description = "The black box of your coding agents: export every Claude Code, Hermes, Warp, oz or Langfuse conversation as one chronological JSONL, tagged with a shareable CAPTURE_MARKER no-op or by time."
 license = "MIT"
 authors = ["Tony Amirault"]
-repository = "https://github.com/Amirault/agent-session-capture"
-keywords = ["ai-agents", "claude-code", "warp", "session-capture", "transcripts"]
+repository = "https://github.com/Amirault/agent-blackbox"
+keywords = ["ai-agents", "claude-code", "warp", "session-capture", "blackbox"]
 categories = ["command-line-utilities", "development-tools"]
 rust-version = "1.88"
 
 [[bin]]
-name = "agent-session-capture"
+name = "agent-blackbox"
 path = "src/main.rs"
 
 [dependencies]

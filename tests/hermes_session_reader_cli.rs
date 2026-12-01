@@ -1,6 +1,6 @@
 //! Port of `hermesSessionReader.test.ts` (CLI case).
 
-use agent_session_capture::{adapters, domain, js};
+use agent_blackbox::{adapters, domain, js};
 mod common;
 #[path = "../src/tests/fixtures/mod.rs"]
 mod fixtures;
