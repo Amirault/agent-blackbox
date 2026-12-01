@@ -288,3 +288,33 @@ fn empty_grep_exits_2_before_any_io() {
     );
     assert!(!Path::new(&s.out_dir).exists());
 }
+
+#[test]
+fn help_prints_the_usage_on_stdout() {
+    // Given
+    let s = Setup::new();
+
+    // When
+    let result = s.run_cli(&["--help"]);
+
+    // Then
+    assert_eq!(result.exit_code, 0);
+    assert!(result.stdout.starts_with("usage: agent-blackbox"), "{}", result.stdout);
+}
+
+#[test]
+fn a_flag_removed_in_0_3_names_its_replacement() {
+    // Given
+    let s = Setup::new();
+
+    // When
+    let result = s.run_cli(&["--sessions", "--source", "warp"]);
+
+    // Then
+    assert_eq!(result.exit_code, 2);
+    assert!(
+        result.stderr.contains("--sessions was removed in 0.3"),
+        "{}",
+        result.stderr
+    );
+}

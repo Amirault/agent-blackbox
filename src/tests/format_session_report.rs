@@ -139,7 +139,7 @@ fn zero_enumerated_sessions_after_conversation_filter_exits_1_and_names_the_unkn
     assert_eq!(report.exit_code, 1);
     assert_eq!(
         report.stderr[0],
-        "no sessions enumerated (unknown --conversation nope) — nothing written."
+        "no sessions enumerated (--conversation nope not found in the store or the time window) — nothing written."
     );
 }
 
