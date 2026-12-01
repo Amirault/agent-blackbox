@@ -1,7 +1,7 @@
 //! Minimal hand-trimmed schema for tests: only the field numbers the test suite
 //! exercises (the full Warp schema is generated on demand, never vendored).
 
-use crate::adapters::proto_schema::{FieldInfo, Kind, Schema, TypeEntry};
+use crate::adapters::warp::proto_schema::{FieldInfo, Kind, Schema, TypeEntry};
 
 pub static TEST_SCHEMA: Schema = Schema { types: TYPES };
 

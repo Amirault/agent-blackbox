@@ -1,13 +1,13 @@
 //! Port of `langfuseSessionReader.test.ts`: sessions mode over Langfuse.
 
-use crate::adapters::jsonl_session_store::JsonlSessionStore;
+use crate::adapters::jsonl::session_store::JsonlSessionStore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::fixtures::TempDir;
 use super::fixtures::langfuse_observations::{generation, terminal_call, trace_root};
-use crate::adapters::langfuse_conversation_reader::LangfuseConversationReader;
-use crate::adapters::langfuse_observation_lister::{LangfuseObservation, LangfuseObservationLister, ObservationQuery};
+use crate::adapters::langfuse::conversation_reader::LangfuseConversationReader;
+use crate::adapters::langfuse::observation_lister::{LangfuseObservation, LangfuseObservationLister, ObservationQuery};
 use crate::domain::models::{EventDraft, SessionHeader, SessionInfo, Source, WrittenSession};
 use crate::domain::ordered_map::OrderedMap;
 use crate::domain::ports::{ReadSessionsOptions, SessionReader};

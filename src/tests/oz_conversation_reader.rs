@@ -8,8 +8,8 @@ use super::fixtures::oz_runs::{
     CONVERSATION_ID, MODEL_ID, RUN_ID, action_result, command_result, conversation, conversation_json,
     conversation_running, message, run, run_command, run_json, step, text,
 };
-use crate::adapters::oz_conversation_reader::{OzConversationReader, drafts_from_run};
-use crate::adapters::oz_run_store::{OzCommand, OzRunStore, OzRuns};
+use crate::adapters::oz::conversation_reader::{OzConversationReader, drafts_from_run};
+use crate::adapters::oz::run_store::{OzCommand, OzRunStore, OzRuns};
 use crate::domain::models::{EventDraft, EventKind, Role, SessionHeader};
 use crate::domain::ordered_map::OrderedMap;
 use crate::domain::ports::{ReadSessionsOptions, SessionReader};

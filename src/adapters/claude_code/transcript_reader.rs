@@ -8,8 +8,8 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
-use super::jsonl_file::read_text;
-use super::parallel::parallel_map;
+use crate::adapters::jsonl::file::read_text;
+use crate::adapters::parallel::parallel_map;
 use crate::domain::merge_events::stable_sort_by;
 use crate::domain::models::{EventDraft, EventKind, Role, SessionInfo, SkippedRow, Source};
 use crate::domain::ordered_map::OrderedMap;

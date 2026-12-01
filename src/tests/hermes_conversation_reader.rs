@@ -9,8 +9,8 @@ use super::hermes_fixture::{
     seed_tool_calls, tool_call,
 };
 use super::session_export::session_events;
-use crate::adapters::hermes_conversation_reader::HermesConversationReader;
-use crate::adapters::jsonl_session_store::JsonlSessionStore;
+use crate::adapters::hermes::conversation_reader::HermesConversationReader;
+use crate::adapters::jsonl::session_store::JsonlSessionStore;
 use crate::domain::models::{SessionRunSummary, Source};
 use crate::domain::source_errors::ReadError;
 use crate::js::{Object, Value};

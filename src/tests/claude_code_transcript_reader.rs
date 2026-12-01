@@ -3,7 +3,7 @@
 
 use super::fixtures::TempDir;
 use super::session_export::{export, session_events};
-use crate::adapters::claude_code_transcript_reader::ClaudeCodeTranscriptReader;
+use crate::adapters::claude_code::transcript_reader::ClaudeCodeTranscriptReader;
 use crate::domain::models::{SessionRunSummary, SkippedRow, Source};
 use crate::js::{Object, Value};
 

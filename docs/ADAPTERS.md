@@ -25,7 +25,7 @@ pub trait SessionReader {
 ```
 
 To add a runtime (Cursor, Aider, Codex CLI, …), implement it in
-`src/adapters/<name>_conversation_reader.rs`:
+`src/adapters/<name>/`:
 
 1. **Enumerate every conversation** with its last-activity stamp
    (`SessionInfo: { conversation_id, last_modified }`), keeping those
@@ -44,11 +44,11 @@ To add a runtime (Cursor, Aider, Codex CLI, …), implement it in
    `meta` bag, keeping the conversation's original message order. Report skipped
    rows as `SkippedRow`s, never silently.
 4. **Open the store read-only.** Never write to a live session store. A remote
-   source (see [`langfuse_conversation_reader.rs`](../src/adapters/langfuse_conversation_reader.rs))
+   source (see [`langfuse/conversation_reader.rs`](../src/adapters/langfuse/conversation_reader.rs))
    takes its client by injection, so tests never touch the network, and raises
    `ReadError::SourceAccess` (exit 1) or `ReadError::SourceConfiguration` (exit 2)
    from [`domain/source_errors.rs`](../src/domain/source_errors.rs) when it cannot be read.
-5. **Wire it** into `reader_for` in [`src/cli.rs`](../src/cli.rs), and add it to
+5. **Wire it** into `reader_for` in [`src/cli/mod.rs`](../src/cli/mod.rs), and add it to
    `Source` in [`src/domain/models.rs`](../src/domain/models.rs).
 6. **Test it with a fixture store** (see `src/tests/claude_code_session_reader.rs`
    for the pattern): Given/When/Then, no real user data.

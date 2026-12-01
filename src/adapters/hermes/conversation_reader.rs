@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::sqlite_readable_db::{Cell, ReadableDb, Row};
+use crate::adapters::sqlite_readable_db::{Cell, ReadableDb, Row};
 use crate::domain::merge_events::stable_sort_by;
 use crate::domain::models::{EventDraft, EventKind, Role, SessionInfo, SkippedRow, Source};
 use crate::domain::ordered_map::OrderedMap;
@@ -79,7 +79,7 @@ const REQUIRED_MESSAGES: [&str; 8] = [
 const SHELL_TOOLS: [&str; 2] = ["terminal", "run_shell_command"];
 
 fn cell_value(cell: &Cell) -> Value {
-    super::readers::cell_to_value(cell)
+    crate::adapters::warp::readers::cell_to_value(cell)
 }
 
 impl HermesConversationReader {
@@ -382,7 +382,7 @@ fn parse_tool_calls(row: &MessageRow, skipped: Option<&mut Vec<SkippedRow>>) -> 
                 format!("invalid tool_calls JSON: {error}"),
                 format!(
                     "message id={} session={}{}",
-                    super::readers::cell_display(&row.id),
+                    crate::adapters::warp::readers::cell_display(&row.id),
                     row.session_id,
                     index.map(|i| format!(" call={i}")).unwrap_or_default()
                 ),

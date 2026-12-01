@@ -3,7 +3,7 @@
 use std::fs;
 use std::io;
 
-use super::session_file_name::session_file_name;
+use crate::adapters::jsonl::session_file_name::session_file_name;
 use crate::domain::models::{EventRecord, SessionHeader};
 use crate::js::{date, path};
 

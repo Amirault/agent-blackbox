@@ -3,8 +3,8 @@
 use super::fixtures::TempDir;
 use super::fixtures::fixture_db::{create_fixture, seed_task};
 use super::fixtures::protobuf::{encode_message, encode_string, encode_tag, encode_varint};
-use crate::adapters::readers::task_reader::read_tasks;
 use crate::adapters::sqlite_readable_db::ReadableDb;
+use crate::adapters::warp::readers::task_reader::read_tasks;
 use crate::domain::models::{EventDraft, EventKind, Role};
 use crate::js::Value;
 

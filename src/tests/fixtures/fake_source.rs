@@ -2,7 +2,7 @@
 //! (no VACUUM INTO copy).
 
 use crate::adapters::sqlite_readable_db::ReadableDb;
-use crate::adapters::warp_conversation_reader::ConversationSource;
+use crate::adapters::warp::conversation_reader::ConversationSource;
 use crate::domain::source_errors::ReadError;
 
 pub struct FakeSource {

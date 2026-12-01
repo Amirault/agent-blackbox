@@ -310,7 +310,7 @@ Walked protobuf nodes are compacted to reduce noise without losing signal:
   `repeat` count (only present when > 1).
 - **Truncate** values > 2000 chars to `head(1000) + …[truncated len=N]… + tail(500)`
   with `truncated: true` and `original_len`.
-- **Collapse streaming deltas** (`collapse_deltas.rs`, after the schema overlay):
+- **Collapse streaming deltas** (`warp/collapse_deltas.rs`, after the schema overlay):
   Warp streams a `tool_call`/`tool_call_result` incrementally as many separate
   `Message` occurrences that each set one leaf field. These are grouped by
   shared `tool_call_id` into one event carrying a `fields` map (relative
@@ -325,7 +325,7 @@ Walked protobuf nodes are compacted to reduce noise without losing signal:
   chunk) are merged onto their final value with `meta.merged_count`.
   `agent_reasoning`, `user_query`, `update_todos`, and
   `messages_received_from_agents` are never grouped or merged away.
-- **Dedupe static context across task rows** (`envelope_dedupe.rs`): per
+- **Dedupe static context across task rows** (`warp/envelope_dedupe.rs`): per
   conversation, keep the first identical `updated_skills_context` set and
   `context.project_rules` payload. Later copies are removed; if a tool event also
   carries signal fields, only the repeated envelope fields are stripped. Changed
@@ -369,14 +369,22 @@ Ports & adapters (clean architecture), one Cargo package at the repository root:
 ```text
 src/
   main.rs                 — binary entry point: run the CLI, print, exit
-  cli.rs                  — argument parsing (Node `util.parseArgs` strict-mode contract), wiring
-  format_run_report.rs    — the run report: written files, tally, warnings, exit code
+  cli/
+    mod.rs                — argument parsing (Node `util.parseArgs` strict-mode contract), wiring
+    report.rs             — the run report: written files, tally, warnings, exit code
   domain/                 — pure models and rules: ports (SessionReader, SessionStore), stamps,
                             causal sort, decay-safe merge, --grep, skip-unchanged
   usecases/
     extract_sessions.rs   — enumerate → gather changed → filter → order → merge → write
-  adapters/               — one SessionReader per source, the Warp protobuf pipeline,
-                            the JSONL session store
+  adapters/
+    claude_code/          — Claude Code transcripts
+    hermes/               — Hermes state.db
+    langfuse/             — Langfuse reader, HTTP client and the lister port it injects
+    oz/                   — oz runs reader and the run store (oz CLI or saved JSON)
+    warp/                 — Warp reader, read-only snapshot, table readers, protobuf walk,
+                            schema overlay, delta collapsing, envelope dedupe
+    jsonl/                — the JSONL session store: file reading, atomic sink, file names
+    sqlite_readable_db.rs, compact.rs, parallel.rs — shared by several sources
   js/                     — the JavaScript semantics the output contract depends on (the tool
                             was first written in TypeScript)
   tests/                  — unit tests, Given/When/Then (+ fixtures/), including the

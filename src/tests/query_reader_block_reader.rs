@@ -2,9 +2,9 @@
 
 use super::fixtures::TempDir;
 use super::fixtures::fixture_db::{BlockSeed, QuerySeed, create_fixture, seed_block, seed_query};
-use crate::adapters::readers::block_reader::read_blocks;
-use crate::adapters::readers::query_reader::read_queries;
 use crate::adapters::sqlite_readable_db::ReadableDb;
+use crate::adapters::warp::readers::block_reader::read_blocks;
+use crate::adapters::warp::readers::query_reader::read_queries;
 use crate::domain::models::{EventKind, Role};
 use crate::js::Value;
 

@@ -2,15 +2,15 @@
 
 use std::collections::HashMap;
 
-use super::ReaderResult;
-use super::{cell_display, in_list};
-use crate::adapters::collapse_deltas::collapse_deltas;
 use crate::adapters::compact::compact_nodes;
-use crate::adapters::envelope_dedupe::{EnvelopeDedupeState, dedupe_envelope};
 use crate::adapters::parallel::parallel_map;
-use crate::adapters::protobuf_walk::walk_protobuf;
-use crate::adapters::schema_overlay::apply_schema_names;
 use crate::adapters::sqlite_readable_db::ReadableDb;
+use crate::adapters::warp::collapse_deltas::collapse_deltas;
+use crate::adapters::warp::envelope_dedupe::{EnvelopeDedupeState, dedupe_envelope};
+use crate::adapters::warp::protobuf_walk::walk_protobuf;
+use crate::adapters::warp::readers::ReaderResult;
+use crate::adapters::warp::readers::{cell_display, in_list};
+use crate::adapters::warp::schema_overlay::apply_schema_names;
 use crate::domain::models::{EventDraft, EventKind, Role, SkippedRow};
 use crate::domain::source_errors::ReadError;
 use crate::js::{Object, Value};

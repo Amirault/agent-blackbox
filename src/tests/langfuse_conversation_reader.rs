@@ -4,8 +4,8 @@
 use super::fixtures::TempDir;
 use super::fixtures::langfuse_observations::{any_observation, generation, terminal_call, trace_root, with};
 use super::session_export::{export, session_events};
-use crate::adapters::langfuse_conversation_reader::LangfuseConversationReader;
-use crate::adapters::langfuse_observation_lister::{LangfuseObservation, LangfuseObservationLister, ObservationQuery};
+use crate::adapters::langfuse::conversation_reader::LangfuseConversationReader;
+use crate::adapters::langfuse::observation_lister::{LangfuseObservation, LangfuseObservationLister, ObservationQuery};
 use crate::domain::models::{EventDraft, Source};
 use crate::domain::ports::{ReadSessionsOptions, SessionReader};
 use crate::domain::source_errors::ReadError;

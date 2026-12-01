@@ -9,7 +9,6 @@
 pub mod adapters;
 pub mod cli;
 pub mod domain;
-pub mod format_run_report;
 pub mod js;
 pub mod usecases;
 

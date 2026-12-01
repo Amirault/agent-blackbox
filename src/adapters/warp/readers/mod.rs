@@ -6,7 +6,7 @@ pub mod task_reader;
 
 use rusqlite::ToSql;
 
-use super::sqlite_readable_db::Cell;
+use crate::adapters::sqlite_readable_db::Cell;
 use crate::domain::models::{EventDraft, SkippedRow};
 use crate::js::Value;
 

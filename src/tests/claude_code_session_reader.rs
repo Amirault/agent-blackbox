@@ -3,8 +3,8 @@
 //! `tests/claude_code_session_reader_cli.rs`).
 
 use super::fixtures::TempDir;
-use crate::adapters::claude_code_transcript_reader::ClaudeCodeTranscriptReader;
-use crate::adapters::jsonl_session_store::JsonlSessionStore;
+use crate::adapters::claude_code::transcript_reader::ClaudeCodeTranscriptReader;
+use crate::adapters::jsonl::session_store::JsonlSessionStore;
 use crate::domain::models::{SessionHeader, SessionInfo, Source};
 use crate::domain::ordered_map::OrderedMap;
 use crate::domain::ports::{ReadSessionsOptions, SessionReader};

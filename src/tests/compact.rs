@@ -1,7 +1,7 @@
 //! §9.11 compact — task-node noise reduction.
 
 use crate::adapters::compact::compact_nodes;
-use crate::adapters::protobuf_walk::WalkNode;
+use crate::adapters::warp::protobuf_walk::WalkNode;
 
 fn n(field_path: &str, value: &str) -> WalkNode {
     WalkNode::new(field_path, value)

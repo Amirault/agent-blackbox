@@ -2,11 +2,11 @@
 //!
 //! A headless run writes only shell rows to Warp's local SQLite, so its
 //! conversation is read from Warp's server instead (see
-//! [`oz_run_store`](super::oz_run_store)). One conversation is one run's
+//! [`oz_run_store`](crate::adapters::oz::run_store)). One conversation is one run's
 //! conversation.
 
-use super::compact::truncate_long;
-use super::oz_run_store::OzRunStore;
+use crate::adapters::compact::truncate_long;
+use crate::adapters::oz::run_store::OzRunStore;
 use crate::domain::merge_events::stable_sort_by;
 use crate::domain::models::{EventDraft, EventKind, Role, SessionInfo, SkippedRow, Source};
 use crate::domain::ordered_map::OrderedMap;

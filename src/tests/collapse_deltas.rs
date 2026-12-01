@@ -5,10 +5,10 @@
 //! These helpers each produce ONE such occurrence.
 
 use super::fixtures::protobuf::{encode_message, encode_string};
-use crate::adapters::collapse_deltas::{CollapsedNode, collapse_deltas};
 use crate::adapters::compact::compact_nodes;
-use crate::adapters::protobuf_walk::walk_protobuf;
-use crate::adapters::schema_overlay::{NamedNode, apply_schema_names};
+use crate::adapters::warp::collapse_deltas::{CollapsedNode, collapse_deltas};
+use crate::adapters::warp::protobuf_walk::walk_protobuf;
+use crate::adapters::warp::schema_overlay::{NamedNode, apply_schema_names};
 use crate::js::{Object, Value};
 
 /// One Message.tool_call (field 4) delta: tool_call_id + an optional extra leaf.
