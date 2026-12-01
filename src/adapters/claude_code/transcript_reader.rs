@@ -278,7 +278,7 @@ fn user_drafts(c: &DraftContext<'_>, message: &Object) -> Vec<EventDraft> {
                         Role::Tool,
                         EventKind::ToolResult,
                         content_text(block.get("content")),
-                        vec![("tool_use_id", block.get_str("tool_use_id").map(Value::from))],
+                        vec![("tool_call_id", block.get_str("tool_use_id").map(Value::from))],
                     )),
                     Some("text") => {
                         Some(c.draft(Role::User, EventKind::Query, content_text(block.get("text")), vec![]))
@@ -331,7 +331,7 @@ fn assistant_drafts(c: &DraftContext<'_>, message: &Object) -> Vec<EventDraft> {
                         vec![
                             ("message_kind", Some(Value::from("tool_use"))),
                             ("tool", tool.map(Value::from)),
-                            ("tool_use_id", block.get_str("id").map(Value::from)),
+                            ("tool_call_id", block.get_str("id").map(Value::from)),
                             ("input", Some(Value::Object(input))),
                             ("model", model()),
                             ("message_id", message_id()),
