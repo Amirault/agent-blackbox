@@ -18,7 +18,6 @@ use crate::domain::ports::{
 };
 use crate::domain::skip_unchanged::should_gather;
 use crate::domain::source_errors::ReadError;
-use crate::domain::stamps::parse_since_utc;
 use crate::js::string::{js_cmp, js_trim};
 use crate::js::{Object, Value, date, json, path};
 
@@ -709,12 +708,13 @@ impl SessionReader for HermesConversationReader {
             if let Some(conversation) = &options.conversation {
                 selected.retain(|g| &g.info.conversation_id == conversation);
             }
-            if let Some(since) = &options.since
-                && let Some(cutoff) = parse_since_utc(since)
-            {
-                // A group without messages has no stamp: included, never hidden.
-                selected.retain(|g| g.info.last_modified.as_ref().is_none_or(|s| date::parse(s) >= cutoff));
-            }
+            // A group without messages has no stamp: included, never hidden.
+            selected.retain(|g| {
+                g.info
+                    .last_modified
+                    .as_ref()
+                    .is_none_or(|s| options.admits_activity(date::parse(s)))
+            });
             let by_id: HashMap<&str, &SessionRow> = rows.iter().map(|s| (s.id.as_str(), s)).collect();
             let mut reads = OrderedMap::new();
             for group in &selected {

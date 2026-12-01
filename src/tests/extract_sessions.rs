@@ -97,6 +97,7 @@ fn options(out_dir: &str) -> ExtractSessionsOptions {
         out_dir: out_dir.to_string(),
         source: BundleSource::Warp,
         since: None,
+        until: None,
         conversation: None,
         no_merge: false,
     }

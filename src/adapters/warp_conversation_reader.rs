@@ -17,7 +17,7 @@ use crate::domain::ports::{
 };
 use crate::domain::skip_unchanged::should_gather;
 use crate::domain::source_errors::ReadError;
-use crate::domain::stamps::{parse_since_utc, parse_stamp_utc};
+use crate::domain::stamps::parse_stamp_utc;
 use crate::js::spread_push;
 
 pub struct WarpConversationReader<S: ConversationSource> {
@@ -94,15 +94,11 @@ impl<S: ConversationSource> SessionReader for WarpConversationReader<S> {
             if let Some(conversation) = &options.conversation {
                 selected.retain(|s| &s.conversation_id == conversation);
             }
-            if let Some(since) = &options.since
-                && let Some(cutoff) = parse_since_utc(since)
-            {
-                // A stamp that cannot be parsed fails toward inclusion.
-                selected.retain(|s| match &s.last_modified {
-                    None => true,
-                    Some(stamp) => parse_stamp_utc(stamp).is_none_or(|activity| activity >= cutoff),
-                });
-            }
+            // A stamp that cannot be parsed fails toward inclusion.
+            selected.retain(|s| match &s.last_modified {
+                None => true,
+                Some(stamp) => parse_stamp_utc(stamp).is_none_or(|activity| options.admits_activity(activity)),
+            });
 
             let mut reads = OrderedMap::new();
             for info in &selected {

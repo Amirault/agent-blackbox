@@ -244,7 +244,7 @@ and its current login (`oz run get <run-id> --output-format json`, then
 Neither flag exits `2`; an `oz` failure (not installed, not logged in, unknown
 run) exits `1` naming the `oz` command and leaves the stored bundle untouched.
 In session mode a session is one run's conversation, stamped with the run's
-`updated_at`; `--since` keeps the runs updated at/after it.
+`updated_at`; `--since` / `--until` keep the runs updated inside that range.
 
 Output is written to `out/<id>.jsonl` (relative to cwd), with a one-line summary:
 
@@ -294,6 +294,7 @@ a marker was found but its binding block is gone — Warp can evict blocks rows 
 | `--oz-dir <dir>`          | Directory of saved runs, one `{"run":…,"conversation":…}` per `*.json` file (`--source oz`).                              |
 | `--sessions`              | Session mode: export every conversation, no marker — see [Session mode](#session-mode).                                    |
 | `--since <ISO-8601>`     | Session mode only: only conversations whose last activity is at/after the cutoff.                                        |
+| `--until <ISO-8601>`     | Session mode only: only conversations whose last activity is at/before it; a bare date includes that whole day.          |
 | `--conversation <cid>`   | Session mode only: export exactly one conversation (debugging).                                                          |
 | `-h, --help`              | Print usage.                                                                                                               |
 
@@ -315,6 +316,7 @@ agent-blackbox --sessions --source warp
 agent-blackbox --sessions --source warp --out /tmp/sessions --db-path /path/to/warp.sqlite
 # recent conversations only, or exactly one
 agent-blackbox --sessions --source warp --since 2026-07-01
+agent-blackbox --sessions --source warp --since 2026-07-01 --until 2026-07-31   # July only
 agent-blackbox --sessions --source warp --conversation <cid>
 ```
 
@@ -423,8 +425,8 @@ per line, never as bare counts.
 | Code | Meaning |
 | ---- | ------- |
 | `0`  | At least one session written, or everything already up to date. |
-| `1`  | Zero sessions enumerated (`--since` too recent, unknown `--conversation`), or a read/guard failure (a Langfuse API failure included; stored files untouched). |
-| `2`  | Usage error (`--id` with `--sessions`; `--since`/`--conversation` without `--sessions`; unparseable `--since`), or missing Langfuse credentials. |
+| `1`  | Zero sessions enumerated (`--since` too recent, `--until` too early, unknown `--conversation`), or a read/guard failure (a Langfuse API failure included; stored files untouched). |
+| `2`  | Usage error (`--id` with `--sessions`; `--since`/`--until`/`--conversation` without `--sessions`; unparseable `--since` or `--until`), or missing Langfuse credentials. |
 
 ### Session limitations
 

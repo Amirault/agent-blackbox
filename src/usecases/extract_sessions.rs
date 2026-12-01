@@ -20,6 +20,8 @@ pub struct ExtractSessionsOptions {
     /// The run's source (drives the stored-file guards).
     pub source: BundleSource,
     pub since: Option<String>,
+    /// Raw `--until` value, when given.
+    pub until: Option<String>,
     pub conversation: Option<String>,
     /// When true, replace stored session files instead of merging with them.
     pub no_merge: bool,
@@ -42,6 +44,7 @@ pub fn extract_sessions(
         out_dir,
         source,
         since,
+        until,
         conversation,
         no_merge,
     } = options;
@@ -57,6 +60,7 @@ pub fn extract_sessions(
 
     let read = reader.read_sessions(&ReadSessionsOptions {
         since: since.clone(),
+        until: until.clone(),
         conversation: conversation.clone(),
         stored_by_cid,
     })?;
@@ -132,6 +136,7 @@ pub fn extract_sessions(
 
     Ok(SessionRunSummary {
         since,
+        until,
         conversation,
         enumerated: read.sessions.len(),
         written,

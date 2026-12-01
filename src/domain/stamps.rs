@@ -101,3 +101,16 @@ pub fn parse_since_utc(value: &str) -> Option<f64> {
     let epoch = date::parse(&with_zone);
     if epoch.is_nan() { None } else { Some(epoch) }
 }
+
+const DAY_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
+
+/// The exclusive end of an `--until` value, as UTC epoch milliseconds; `None`
+/// when unparseable. A bare date includes that whole day (the end is the next
+/// midnight UTC); a datetime includes that instant.
+pub fn parse_until_utc(value: &str) -> Option<f64> {
+    let instant = parse_since_utc(value)?;
+    if is_date_only(value.as_bytes()) {
+        return Some(instant + DAY_MS);
+    }
+    Some(instant + 1.0)
+}

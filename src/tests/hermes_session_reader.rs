@@ -115,6 +115,7 @@ fn options(out_dir: &str) -> ExtractSessionsOptions {
         out_dir: out_dir.to_string(),
         source: BundleSource::Hermes,
         since: None,
+        until: None,
         conversation: None,
         no_merge: false,
     }
@@ -290,6 +291,7 @@ fn given_sessions_last_active_before_at_and_after_the_cutoff_when_read_sessions_
     let read = reader(&f.db_path)
         .read_sessions(&ReadSessionsOptions {
             since: Some("2026-10-01".to_string()),
+            until: None,
             ..Default::default()
         })
         .expect("read sessions");
@@ -343,4 +345,37 @@ fn given_two_sessions_when_read_sessions_with_conversation_then_exactly_that_ses
     assert_eq!(session_ids(&read), vec!["hermes-0412"]);
     assert_eq!(read_keys(&read), vec!["hermes-0412"]);
     assert_eq!(draft_contents(&read, "hermes-0412"), Some(vec!["old".to_string()]));
+}
+
+#[test]
+fn given_sessions_last_active_before_and_after_until_when_read_sessions_then_only_those_up_to_it_are_enumerated() {
+    // Given
+    let f = fixture();
+    let db = create_session_hermes_db(&f.db_path);
+    let seed = |id: &str, started_at: &str, content: &str, timestamp: &str| {
+        seed_session_row(
+            &db,
+            SessionRow {
+                id,
+                ..Default::default()
+            },
+            started_at,
+        );
+        seed_user_message(&db, id, content, timestamp);
+    };
+    seed("hermes-0412", "2026-09-28T15:00:00Z", "old", "2026-09-28T16:00:00Z");
+    seed("hermes-0419", "2026-10-17T08:00:00Z", "new", "2026-10-17T09:00:00Z");
+    drop(db);
+
+    // When
+    let read = reader(&f.db_path)
+        .read_sessions(&ReadSessionsOptions {
+            until: Some("2026-10-01".to_string()),
+            ..Default::default()
+        })
+        .expect("read sessions");
+
+    // Then
+    assert_eq!(session_ids(&read), vec!["hermes-0412"]);
+    assert_eq!(read_keys(&read), vec!["hermes-0412"]);
 }

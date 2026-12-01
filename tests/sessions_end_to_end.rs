@@ -251,7 +251,7 @@ fn since_or_conversation_without_sessions_exits_2_before_any_io() {
     assert!(
         result
             .stderr
-            .contains("error: --since and --conversation are only valid together with --sessions"),
+            .contains("error: --since, --until and --conversation are only valid together with --sessions"),
         "{}",
         result.stderr
     );
@@ -278,4 +278,71 @@ fn since_cutoff_no_conversation_reaches_exits_1_and_writes_nothing() {
     );
     assert!(!Path::new(&s.sessions_dir()).exists());
     assert!(!Path::new(&s.out_dir).exists());
+}
+
+#[test]
+fn since_and_until_write_only_sessions_inside_the_range() {
+    // Given
+    let s = Setup::new();
+
+    // When
+    let mut args = s.session_args();
+    args.extend(["--until", "2026-06-30"]);
+    let result = s.run_cli(&args);
+
+    // Then
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert_eq!(sorted_dir(&s.sessions_dir()), vec!["c1.jsonl"]);
+}
+
+#[test]
+fn unparseable_until_exits_2_before_any_io() {
+    // Given
+    let s = Setup::new();
+
+    // When
+    let mut args = s.session_args();
+    args.extend(["--until", "last-week"]);
+    let result = s.run_cli(&args);
+
+    // Then
+    assert_eq!(result.exit_code, 2);
+    assert!(
+        result
+            .stderr
+            .contains("error: --until \"last-week\" is not a parseable ISO-8601 date or datetime"),
+        "{}",
+        result.stderr
+    );
+    assert!(!Path::new(&s.out_dir).exists());
+}
+
+#[test]
+fn until_without_sessions_exits_2_before_any_io() {
+    // Given
+    let s = Setup::new();
+
+    // When
+    let result = s.run_cli(&[
+        "--id",
+        "some-capture",
+        "--source",
+        "warp",
+        "--db-path",
+        &s.db_path,
+        "--out",
+        &s.out_dir,
+        "--until",
+        "2026-07-01",
+    ]);
+
+    // Then
+    assert_eq!(result.exit_code, 2);
+    assert!(
+        result
+            .stderr
+            .contains("error: --since, --until and --conversation are only valid together with --sessions"),
+        "{}",
+        result.stderr
+    );
 }

@@ -21,7 +21,6 @@ use crate::domain::ports::{
 };
 use crate::domain::skip_unchanged::should_gather;
 use crate::domain::source_errors::ReadError;
-use crate::domain::stamps::parse_since_utc;
 use crate::js::string::{js_cmp, js_trim};
 use crate::js::{Object, Value, date, json, path, spread_push};
 
@@ -125,11 +124,7 @@ impl SessionReader for ClaudeCodeTranscriptReader {
         if let Some(conversation) = &options.conversation {
             selected.retain(|s| &s.info.conversation_id == conversation);
         }
-        if let Some(since) = &options.since
-            && let Some(cutoff) = parse_since_utc(since)
-        {
-            selected.retain(|s| date::parse(&s.stamp) >= cutoff);
-        }
+        selected.retain(|s| options.admits_activity(date::parse(&s.stamp)));
         let mut reads = OrderedMap::new();
         let to_gather: Vec<&SessionFiles> = selected.iter().filter(|s| should_gather(&s.info, options)).collect();
         let gathered = parallel_map(&to_gather, |session| gather_session(session, &self.root_dir));

@@ -288,9 +288,11 @@ pub struct WrittenSession {
 pub struct SessionRunSummary {
     /// Raw `--since` value, when given.
     pub since: Option<String>,
+    /// Raw `--until` value, when given.
+    pub until: Option<String>,
     /// Raw `--conversation` value, when given.
     pub conversation: Option<String>,
-    /// Sessions enumerated in this run, after the --since/--conversation filters.
+    /// Sessions enumerated in this run, after the --since/--until/--conversation filters.
     pub enumerated: usize,
     /// Sessions written or rewritten this run, in write order.
     pub written: Vec<WrittenSession>,

@@ -3,6 +3,7 @@
 use super::models::{BundleSource, EventDraft, Label, SeedMatch, SessionHeader, SessionInfo, SkippedRow};
 use super::ordered_map::OrderedMap;
 use super::source_errors::ReadError;
+use super::stamps::{parse_since_utc, parse_until_utc};
 use crate::adapters::sqlite_readable_db::ReadableDb;
 
 /// Source port: owns the live Warp DB and hands out a read-only snapshot to run
@@ -42,11 +43,42 @@ pub struct ReadSessionsOptions {
     /// ISO-8601 date or datetime cutoff (validated by the CLI): only
     /// conversations whose last activity is at/after it are enumerated.
     pub since: Option<String>,
+    /// ISO-8601 date or datetime bound (validated by the CLI): only
+    /// conversations whose last activity is at/before it are enumerated; a
+    /// bare date includes that whole day.
+    pub until: Option<String>,
     /// Debug filter: enumerate exactly this one conversation (always gathered).
     pub conversation: Option<String>,
     /// Stored session headers by conversation id: a session whose stored
     /// `last_modified` equals the fresh stamp (raw string equality) is not gathered.
     pub stored_by_cid: OrderedMap<String, SessionHeader>,
+}
+
+impl ReadSessionsOptions {
+    /// Whether `--since` or `--until` restricts the enumeration.
+    pub fn has_activity_window(&self) -> bool {
+        self.since.is_some() || self.until.is_some()
+    }
+
+    /// Whether a last activity (UTC epoch ms) falls inside `--since`/`--until`.
+    pub fn admits_activity(&self, activity: f64) -> bool {
+        self.admits_since(activity) && self.admits_until(activity)
+    }
+
+    /// Whether a last activity (UTC epoch ms) is at/before `--until`.
+    pub fn admits_until(&self, activity: f64) -> bool {
+        self.until
+            .as_deref()
+            .and_then(parse_until_utc)
+            .is_none_or(|end| activity < end)
+    }
+
+    fn admits_since(&self, activity: f64) -> bool {
+        self.since
+            .as_deref()
+            .and_then(parse_since_utc)
+            .is_none_or(|cutoff| activity >= cutoff)
+    }
 }
 
 /// What the reader gathered for one conversation.

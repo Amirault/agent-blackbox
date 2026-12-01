@@ -514,3 +514,26 @@ fn given_a_directory_of_saved_runs_when_listing_runs_should_read_each_run_and_co
     assert_eq!(runs[0].get_str("run_id"), Some("run-a"));
     assert_eq!(conversation.get_str("conversation_id"), Some("conv-a"));
 }
+
+#[test]
+fn given_until_when_reading_sessions_should_keep_only_runs_updated_up_to_it() {
+    // Given
+    let (reader, _) = reader(vec![
+        marked_run("run-a", "conv-a", MARKER),
+        (
+            run("run-b", "conv-b", "2026-10-25T08:00:00.000000Z"),
+            marked_conversation("conv-b", MARKER),
+        ),
+    ]);
+    let options = ReadSessionsOptions {
+        until: Some("2026-10-22".to_string()),
+        ..Default::default()
+    };
+
+    // When
+    let read = reader.read_sessions(&options).expect("read");
+
+    // Then
+    let cids: Vec<&str> = read.sessions.iter().map(|s| s.conversation_id.as_str()).collect();
+    assert_eq!(cids, vec!["conv-a"]);
+}
