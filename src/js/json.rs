@@ -7,7 +7,7 @@
 //! are IEEE doubles printed as JavaScript prints them.
 
 use super::number::number_to_string;
-use super::string::{LONE_SURROGATE_TAG, lone_surrogate_unit, push_lone_surrogate, utf16_units};
+use super::string::{LONE_SURROGATE_TAG, lone_surrogate_unit, utf16_units};
 
 /// A JSON value.
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -298,8 +298,9 @@ fn write_string(out: &mut String, s: &str) {
             i += 1;
             plain_from = i;
         } else if b == 0xF4 && s[i..].starts_with(LONE_SURROGATE_TAG) {
-            // An encoded lone surrogate: `JSON.stringify` escapes it, unless a
-            // high and a low one ended up adjacent, which JS sees as one pair.
+            // An encoded lone surrogate: written as U+FFFD so every line is
+            // strict JSON, unless a high and a low one ended up adjacent,
+            // which form one pair.
             let rest = &s[i + LONE_SURROGATE_TAG.len_utf8()..];
             let Some(unit) = rest.chars().next().and_then(lone_surrogate_unit) else {
                 i += 1;
@@ -321,7 +322,7 @@ fn write_string(out: &mut String, s: &str) {
                 out.push(c);
                 i += consumed * 2;
             } else {
-                out.push_str(&format!("\\u{unit:04x}"));
+                out.push(char::REPLACEMENT_CHARACTER);
                 i += consumed;
             }
             plain_from = i;
@@ -688,10 +689,7 @@ impl<'a> Parser<'a> {
             }
             self.pos = save;
         }
-        match char::from_u32(u32::from(unit)) {
-            Some(c) => out.push(c),
-            None => push_lone_surrogate(out, unit),
-        }
+        out.push(char::from_u32(u32::from(unit)).unwrap_or(char::REPLACEMENT_CHARACTER));
         Ok(())
     }
 
@@ -779,8 +777,8 @@ mod tests {
     }
 
     #[test]
-    fn keeps_lone_surrogates() {
+    fn replaces_lone_surrogates_so_the_output_is_strict_json() {
         let v = parse(r#""\ud83d x 🚀""#).unwrap();
-        assert_eq!(v.to_json(), "\"\\ud83d x 🚀\"");
+        assert_eq!(v.to_json(), "\"\u{FFFD} x 🚀\"");
     }
 }
