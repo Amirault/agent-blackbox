@@ -35,6 +35,7 @@ pub struct CliArgs {
     pub sessions: bool,
     pub since: Option<String>,
     pub until: Option<String>,
+    pub grep: Option<String>,
     pub conversation: Option<String>,
     pub help: bool,
 }
@@ -76,12 +77,12 @@ impl Outcome {
 }
 
 const USAGE: &str = "usage: capture.sh --id <capture-id> --source warp|claude-code|hermes|langfuse|oz [--no-merge] [--out dir] [--db-path path] [--claude-root dir] [--hermes-db-path path] [--langfuse-env file] [--oz-runs id,…] [--oz-dir dir]
-       capture.sh --sessions --source warp|claude-code|hermes|langfuse|oz [--since <ISO-8601>] [--until <ISO-8601>] [--conversation <cid>] [--no-merge] [--out dir] [--db-path path] [--claude-root dir] [--hermes-db-path path] [--langfuse-env file] [--oz-runs id,…] [--oz-dir dir]";
+       capture.sh --sessions --source warp|claude-code|hermes|langfuse|oz [--since <ISO-8601>] [--until <ISO-8601>] [--grep <text>] [--conversation <cid>] [--no-merge] [--out dir] [--db-path path] [--claude-root dir] [--hermes-db-path path] [--langfuse-env file] [--oz-runs id,…] [--oz-dir dir]";
 
 const SOURCE_REQUIRED: &str =
     "error: --source is required for extraction (\"warp\", \"claude-code\", \"hermes\", \"langfuse\", or \"oz\")";
 
-const STRING_OPTIONS: [&str; 12] = [
+const STRING_OPTIONS: [&str; 13] = [
     "id",
     "out",
     "db-path",
@@ -93,6 +94,7 @@ const STRING_OPTIONS: [&str; 12] = [
     "oz-dir",
     "since",
     "until",
+    "grep",
     "conversation",
 ];
 const BOOLEAN_OPTIONS: [&str; 3] = ["no-merge", "sessions", "help"];
@@ -118,6 +120,7 @@ fn set_string(args: &mut CliArgs, name: &str, value: String) {
         "oz-dir" => &mut args.oz_dir,
         "since" => &mut args.since,
         "until" => &mut args.until,
+        "grep" => &mut args.grep,
         _ => &mut args.conversation,
     };
     *slot = Some(value);
@@ -323,9 +326,11 @@ pub fn run(argv: &[String]) -> Outcome {
         Err(outcome) => return outcome,
     };
 
-    if !args.sessions && (args.since.is_some() || args.until.is_some() || args.conversation.is_some()) {
+    if !args.sessions
+        && (args.since.is_some() || args.until.is_some() || args.grep.is_some() || args.conversation.is_some())
+    {
         return Outcome::usage_error(vec![
-            "error: --since, --until and --conversation are only valid together with --sessions".to_string(),
+            "error: --since, --until, --grep and --conversation are only valid together with --sessions".to_string(),
         ]);
     }
     if args.sessions && args.id.is_some() {
@@ -345,6 +350,9 @@ pub fn run(argv: &[String]) -> Outcome {
             return Outcome::usage_error(vec![format!(
                 "error: --since \"{since}\" is not a parseable ISO-8601 date or datetime"
             )]);
+        }
+        if args.grep.as_deref() == Some("") {
+            return Outcome::usage_error(vec!["error: --grep needs a non-empty text".to_string()]);
         }
         if let Some(until) = &args.until
             && parse_until_utc(until).is_none()
@@ -419,6 +427,7 @@ fn run_sessions_mode(args: &CliArgs, source: BundleSource) -> Outcome {
             source,
             since: args.since.clone(),
             until: args.until.clone(),
+            grep: args.grep.clone(),
             conversation: args.conversation.clone(),
             no_merge: args.no_merge,
         },

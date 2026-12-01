@@ -251,7 +251,7 @@ fn since_or_conversation_without_sessions_exits_2_before_any_io() {
     assert!(
         result
             .stderr
-            .contains("error: --since, --until and --conversation are only valid together with --sessions"),
+            .contains("error: --since, --until, --grep and --conversation are only valid together with --sessions"),
         "{}",
         result.stderr
     );
@@ -341,8 +341,48 @@ fn until_without_sessions_exits_2_before_any_io() {
     assert!(
         result
             .stderr
-            .contains("error: --since, --until and --conversation are only valid together with --sessions"),
+            .contains("error: --since, --until, --grep and --conversation are only valid together with --sessions"),
         "{}",
         result.stderr
     );
+}
+
+#[test]
+fn grep_writes_only_matching_sessions() {
+    // Given
+    let s = Setup::new();
+
+    // When
+    let mut args = s.session_args();
+    args.extend(["--grep", "second session"]);
+    let result = s.run_cli(&args);
+
+    // Then
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert_eq!(sorted_dir(&s.sessions_dir()), vec!["c2.jsonl"]);
+    assert!(
+        result.stdout.contains("2 not matching --grep second session"),
+        "{}",
+        result.stdout
+    );
+}
+
+#[test]
+fn empty_grep_exits_2_before_any_io() {
+    // Given
+    let s = Setup::new();
+
+    // When
+    let mut args = s.session_args();
+    args.extend(["--grep", ""]);
+    let result = s.run_cli(&args);
+
+    // Then
+    assert_eq!(result.exit_code, 2);
+    assert!(
+        result.stderr.contains("error: --grep needs a non-empty text"),
+        "{}",
+        result.stderr
+    );
+    assert!(!Path::new(&s.out_dir).exists());
 }

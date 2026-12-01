@@ -15,6 +15,7 @@ fn session_summary() -> SessionRunSummary {
     SessionRunSummary {
         since: None,
         until: None,
+        grep: None,
         conversation: None,
         enumerated: 3,
         written: vec![
@@ -24,6 +25,7 @@ fn session_summary() -> SessionRunSummary {
         unchanged: vec!["c3".to_string()],
         untouched: vec!["/tmp/out/sessions/c9.jsonl".to_string()],
         skipped_rows: vec![],
+        unmatched: vec![],
         warnings: vec![],
     }
 }
@@ -98,6 +100,7 @@ fn zero_enumerated_sessions_after_since_filter_exits_1_and_names_the_reason() {
     let summary = SessionRunSummary {
         since: Some("2100-01-01".to_string()),
         until: None,
+        grep: None,
         enumerated: 0,
         written: vec![],
         unchanged: vec![],
@@ -176,6 +179,7 @@ fn zero_enumerated_sessions_after_until_filter_exits_1_and_names_the_reason() {
     // Given
     let summary = SessionRunSummary {
         until: Some("2000-01-01".to_string()),
+        grep: None,
         enumerated: 0,
         written: vec![],
         unchanged: vec![],
@@ -191,5 +195,49 @@ fn zero_enumerated_sessions_after_until_filter_exits_1_and_names_the_reason() {
     assert_eq!(
         report.stderr[0],
         "no sessions enumerated (--until 2000-01-01 too early) — nothing written."
+    );
+}
+
+#[test]
+fn grep_run_tallies_the_sessions_not_matching() {
+    // Given
+    let summary = SessionRunSummary {
+        grep: Some("login".to_string()),
+        enumerated: 5,
+        unmatched: vec!["c4".to_string(), "c5".to_string()],
+        ..session_summary()
+    };
+
+    // When
+    let report = format_session_report(&summary);
+
+    // Then
+    assert_eq!(report.exit_code, 0);
+    assert_eq!(
+        report.stdout.last().map(String::as_str),
+        Some("5 sessions: 2 written, 1 unchanged, 1 untouched, 2 not matching --grep login")
+    );
+}
+
+#[test]
+fn grep_run_without_any_match_exits_1() {
+    // Given
+    let summary = SessionRunSummary {
+        grep: Some("nowhere".to_string()),
+        written: vec![],
+        unchanged: vec![],
+        unmatched: vec!["c1".to_string(), "c2".to_string(), "c3".to_string()],
+        ..session_summary()
+    };
+
+    // When
+    let report = format_session_report(&summary);
+
+    // Then
+    assert_eq!(report.exit_code, 1);
+    assert!(report.stdout.is_empty());
+    assert_eq!(
+        report.stderr[0],
+        "no session matches --grep nowhere (3 enumerated) — nothing written."
     );
 }
