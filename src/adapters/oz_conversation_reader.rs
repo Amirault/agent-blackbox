@@ -1,19 +1,16 @@
-//! Marker and sessions modes over headless Warp `oz agent run` sessions.
+//! Sessions of headless Warp `oz agent run` runs.
 //!
 //! A headless run writes only shell rows to Warp's local SQLite, so its
 //! conversation is read from Warp's server instead (see
-//! [`oz_run_store`](super::oz_run_store)). A conversation binds to a label
-//! through an exact marker line run as its own `run_command` action.
+//! [`oz_run_store`](super::oz_run_store)). One conversation is one run's
+//! conversation.
 
 use super::compact::truncate_long;
 use super::oz_run_store::OzRunStore;
-use crate::domain::capture_marker::exact_markers_in_command;
-use crate::domain::merge_bundle::stable_sort_by;
-use crate::domain::models::{BundleSource, EventDraft, EventKind, Label, Role, SessionInfo, SkippedRow};
+use crate::domain::merge_events::stable_sort_by;
+use crate::domain::models::{EventDraft, EventKind, Role, SessionInfo, SkippedRow, Source};
 use crate::domain::ordered_map::OrderedMap;
-use crate::domain::ports::{
-    CaptureRead, ConversationReader, ReadSessionsOptions, SessionGather, SessionReader, SessionsRead,
-};
+use crate::domain::ports::{ReadSessionsOptions, SessionGather, SessionReader, SessionsRead};
 use crate::domain::skip_unchanged::should_gather;
 use crate::domain::source_errors::ReadError;
 use crate::domain::stamps::parse_stamp_utc;
@@ -53,47 +50,6 @@ impl<S: OzRunStore> OzConversationReader<S> {
     }
 }
 
-impl<S: OzRunStore> ConversationReader for OzConversationReader<S> {
-    fn read_capture(&self, capture_id: &str) -> Result<CaptureRead, ReadError> {
-        let mut skipped = Vec::new();
-        let mut label_by_cid = OrderedMap::new();
-        let mut drafts = Vec::new();
-        for (cid, run) in self.runs(&mut skipped)? {
-            let conversation = self.store.conversation(&run)?;
-            let mut labels: Vec<Label> = Vec::new();
-            for command in shell_commands(&conversation) {
-                for marker in exact_markers_in_command(&command) {
-                    if marker.capture_id == capture_id && !labels.contains(&marker.label) {
-                        labels.push(marker.label);
-                    }
-                }
-            }
-            match labels.len() {
-                0 => continue,
-                1 => label_by_cid.insert(cid, labels.remove(0)),
-                _ => {
-                    skipped.push(SkippedRow::new(
-                        "conversations",
-                        "same conversation has markers for multiple labels",
-                        format!("{cid}: {}", labels.join(", ")),
-                    ));
-                    continue;
-                }
-            }
-            drafts.extend(drafts_from_run(&run, &conversation));
-        }
-        Ok(CaptureRead {
-            source: BundleSource::Oz,
-            label_by_cid,
-            drafts,
-            skipped,
-            unbindable: vec![],
-            collisions: vec![],
-            heuristic_bindings: vec![],
-        })
-    }
-}
-
 impl<S: OzRunStore> SessionReader for OzConversationReader<S> {
     /// A session is one run's conversation, stamped with the run's `updated_at`.
     fn read_sessions(&self, options: &ReadSessionsOptions) -> Result<SessionsRead, ReadError> {
@@ -129,7 +85,7 @@ impl<S: OzRunStore> SessionReader for OzConversationReader<S> {
             sessions.push(info);
         }
         Ok(SessionsRead {
-            source: BundleSource::Oz,
+            source: Source::Oz,
             sessions,
             reads,
         })
@@ -187,17 +143,6 @@ fn content_items(message: &Object) -> impl Iterator<Item = &Object> {
         .into_iter()
         .flatten()
         .filter_map(Value::as_object)
-}
-
-/// The shell commands the conversation's assistant ran.
-fn shell_commands(conversation: &Object) -> Vec<String> {
-    messages(conversation)
-        .into_iter()
-        .filter(|(_, m)| m.get_str("role") == Some("assistant"))
-        .flat_map(|(_, m)| content_items(m))
-        .filter(|c| c.get_str("type") == Some("action") && c.get_str("name") == Some(SHELL_ACTION))
-        .filter_map(|c| input_command(c).map(str::to_string))
-        .collect()
 }
 
 fn input_command(action: &Object) -> Option<&str> {

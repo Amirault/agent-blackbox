@@ -1,9 +1,7 @@
 //! Pure domain: models, ports and the source-agnostic rules.
 
-pub mod bundle_header;
-pub mod capture_marker;
 pub mod causal_sort;
-pub mod merge_bundle;
+pub mod merge_events;
 pub mod models;
 pub mod ordered_map;
 pub mod ports;

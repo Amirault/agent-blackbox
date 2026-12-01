@@ -10,15 +10,11 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
 use common::{CliResult, run_cli};
-use domain::bundle_header::compute_bundle_header;
-use domain::models::BundleSource;
-use domain::ordered_map::OrderedMap;
 use fixtures::TempDir;
 use fixtures::fake_langfuse_server::{FakeServerOptions, TEST_PUBLIC_KEY, TEST_SECRET_KEY, start_fake_langfuse};
-use fixtures::langfuse_observations::{generation, marker_command, terminal_call, trace_root};
+use fixtures::langfuse_observations::{generation, terminal_call, trace_root};
 use js::{Object, Value, date, json, path};
 
-const CAPTURE_ID: &str = "checkout-bug";
 const MISSING_CREDENTIALS_ERROR: &str = "error: Langfuse credentials missing — set LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY (env, ~/.config/langfuse/capture.env, or --langfuse-env)\n";
 
 /// A temp dir and its `.agent-captures` store.
@@ -58,10 +54,7 @@ fn implement_session() -> Vec<String> {
     let now = date::to_iso_string(date::now_ms()).expect("now");
     [
         trace_root("implement increment 4", &[("id", s("obs-1")), ("startTime", s(&now))]),
-        terminal_call(
-            &marker_command(CAPTURE_ID, "implement"),
-            &[("id", s("obs-91")), ("startTime", s(&now))],
-        ),
+        terminal_call("git status", &[("id", s("obs-91")), ("startTime", s(&now))]),
         generation(
             "I will read the spec first",
             &[("id", s("obs-2")), ("startTime", s(&now))],
@@ -72,105 +65,19 @@ fn implement_session() -> Vec<String> {
     .collect()
 }
 
-/// A stored specify-label bundle of `source` with one event, at `<dir>/<id>.jsonl`.
-fn seed_stored_bundle(dir: &str, source: BundleSource) -> (String, String) {
-    let bundle_path = path::join(&[dir, &format!("{CAPTURE_ID}.jsonl")]);
-    let mut label_by_cid = OrderedMap::new();
-    label_by_cid.insert("c-specify".to_string(), "specify".to_string());
-    let header = compute_bundle_header(CAPTURE_ID, source, &label_by_cid, "2026-10-19T08:00:00.000Z");
-    let mut event = Object::new();
-    event.insert("capture_id", CAPTURE_ID);
-    event.insert("label", "specify");
-    event.insert("conversation_id", "c-specify");
-    event.insert("seq", 1usize);
-    event.insert("ts", "2026-10-19T08:00:00.000Z");
-    event.insert("role", "user");
-    event.insert("kind", "query");
-    event.insert("content", "specify it");
-    event.insert("meta", Object::new());
-    let content = format!("{}\n{}\n", header.to_json(), event.to_json());
-    std::fs::create_dir_all(dir).expect("mkdir");
-    std::fs::write(&bundle_path, &content).expect("write bundle");
-    (bundle_path, content)
-}
-
-fn first_line_object(file: &str) -> Object {
-    let text = std::fs::read_to_string(file).expect("read file");
-    let value = json::parse(text.split('\n').next().expect("first line")).expect("JSON line");
-    value.as_object().expect("object").clone()
-}
-
-fn strings(value: Option<&Value>) -> Vec<String> {
-    value
-        .and_then(Value::as_array)
-        .expect("array")
-        .iter()
-        .map(|v| v.as_str().expect("string").to_string())
-        .collect()
-}
-
 fn read(file: &str) -> String {
     std::fs::read_to_string(file).expect("read file")
 }
 
-// end-to-end --id --source langfuse (CLI -> client -> loopback v2 endpoint -> sink)
-
 #[test]
-fn id_capture_writes_the_langfuse_bundle_and_leaves_the_local_bundle_byte_identical() {
-    // Given
-    let ctx = context();
-    let (local_path, local_content) = seed_stored_bundle(&ctx.store, BundleSource::ClaudeCode);
-    let server = start_fake_langfuse(FakeServerOptions {
-        observations: implement_session(),
-        ..Default::default()
-    });
-    let langfuse_store = path::join(&[&ctx.store, "langfuse"]);
-
-    // When
-    let result = run(
-        &ctx,
-        &["--id", CAPTURE_ID, "--source", "langfuse", "--out", &langfuse_store],
-        &test_keys(&server.url),
-    );
-
-    // Then
-    let out_path = path::join(&[&langfuse_store, &format!("{CAPTURE_ID}.jsonl")]);
-    assert_eq!(result.exit_code, 0, "stderr: {}", result.stderr);
-    assert_eq!(result.stdout, format!("wrote {out_path} (3 events, 1 conversations)\n"));
-    let header = first_line_object(&out_path);
-    assert_eq!(header.get_str("source"), Some("langfuse"));
-    assert_eq!(strings(header.get("labels")), vec!["implement"]);
-    assert_eq!(read(&local_path), local_content);
-}
-
-#[test]
-fn id_capture_without_any_credential_exits_2_naming_the_three_variables() {
+fn export_with_only_the_public_key_exits_2_and_never_prints_the_key() {
     // Given
     let ctx = context();
 
     // When
     let result = run(
         &ctx,
-        &["--id", CAPTURE_ID, "--source", "langfuse", "--out", &ctx.store],
-        &[],
-    );
-
-    // Then
-    assert_eq!(
-        (result.exit_code, result.stdout.as_str(), result.stderr.as_str()),
-        (2, "", MISSING_CREDENTIALS_ERROR)
-    );
-}
-
-#[test]
-fn id_capture_with_only_the_public_key_exits_2_and_never_prints_the_key() {
-    // Given
-    let ctx = context();
-
-    // When
-    let result = run(
-        &ctx,
-        &["--id", CAPTURE_ID, "--source", "langfuse", "--out", &ctx.store],
+        &["--source", "langfuse", "--out", &ctx.store],
         &[("LANGFUSE_PUBLIC_KEY", TEST_PUBLIC_KEY)],
     );
 
@@ -180,7 +87,7 @@ fn id_capture_with_only_the_public_key_exits_2_and_never_prints_the_key() {
 }
 
 #[test]
-fn id_capture_with_keys_only_in_the_langfuse_env_file_reads_langfuse_with_them() {
+fn export_with_keys_only_in_the_langfuse_env_file_reads_langfuse_with_them() {
     // Given
     let ctx = context();
     let server = start_fake_langfuse(FakeServerOptions {
@@ -197,51 +104,15 @@ fn id_capture_with_keys_only_in_the_langfuse_env_file_reads_langfuse_with_them()
     // When
     let result = run(
         &ctx,
-        &[
-            "--id",
-            CAPTURE_ID,
-            "--source",
-            "langfuse",
-            "--out",
-            &ctx.store,
-            "--langfuse-env",
-            &env_file,
-        ],
+        &["--source", "langfuse", "--out", &ctx.store, "--langfuse-env", &env_file],
         &[],
     );
 
     // Then
     assert_eq!(result.exit_code, 0, "stderr: {}", result.stderr);
-    assert_eq!(
-        server.requests().iter().map(|r| r.authorized).collect::<Vec<_>>(),
-        vec![true]
-    );
-}
-
-#[test]
-fn id_capture_with_an_api_answering_401_exits_1_and_leaves_the_stored_bundle_untouched() {
-    // Given
-    let ctx = context();
-    let server = start_fake_langfuse(FakeServerOptions {
-        fail_with: Some(401),
-        ..Default::default()
-    });
-    let (stored_path, stored_content) = seed_stored_bundle(&ctx.store, BundleSource::Langfuse);
-
-    // When
-    let result = run(
-        &ctx,
-        &["--id", CAPTURE_ID, "--source", "langfuse", "--out", &ctx.store],
-        &test_keys(&server.url),
-    );
-
-    // Then
-    let expected_stderr = format!("error: Langfuse API 401 at {}\n", server.url);
-    assert_eq!(
-        (result.exit_code, result.stdout.as_str(), result.stderr.as_str()),
-        (1, "", expected_stderr.as_str())
-    );
-    assert_eq!(read(&stored_path), stored_content);
+    let requests = server.requests();
+    assert!(!requests.is_empty());
+    assert!(requests.iter().all(|r| r.authorized));
 }
 
 /// Example 17: session `hermes-0421`, one trace of 2,350 observations (root + 2,349 answers).
@@ -296,10 +167,10 @@ fn seed_stored_session(dir: &str, cid: &str) -> (String, String) {
     (session_path, content)
 }
 
-// end-to-end --sessions --source langfuse (CLI -> client -> loopback v2 endpoint -> sink)
+// end-to-end --source langfuse (CLI -> client -> loopback v2 endpoint -> sink)
 
 #[test]
-fn sessions_export_of_2350_observations_follows_the_cursor_and_writes_every_event_once_ordered_by_ts() {
+fn export_of_2350_observations_follows_the_cursor_and_writes_every_event_once_ordered_by_ts() {
     // Given
     let ctx = context();
     let server = start_fake_langfuse(FakeServerOptions {
@@ -312,7 +183,6 @@ fn sessions_export_of_2350_observations_follows_the_cursor_and_writes_every_even
     let result = run(
         &ctx,
         &[
-            "--sessions",
             "--source",
             "langfuse",
             "--conversation",
@@ -387,12 +257,12 @@ fn sessions_export_of_2350_observations_follows_the_cursor_and_writes_every_even
 }
 
 #[test]
-fn sessions_without_any_credential_exits_2_naming_the_three_variables_and_writes_nothing() {
+fn export_without_any_credential_exits_2_naming_the_three_variables_and_writes_nothing() {
     // Given
     let ctx = context();
 
     // When
-    let result = run(&ctx, &["--sessions", "--source", "langfuse", "--out", &ctx.store], &[]);
+    let result = run(&ctx, &["--source", "langfuse", "--out", &ctx.store], &[]);
 
     // Then
     assert_eq!(
@@ -403,7 +273,7 @@ fn sessions_without_any_credential_exits_2_naming_the_three_variables_and_writes
 }
 
 #[test]
-fn sessions_with_an_api_answering_401_exits_1_and_leaves_the_stored_file_untouched() {
+fn export_with_an_api_answering_401_exits_1_and_leaves_the_stored_file_untouched() {
     // Given
     let ctx = context();
     let server = start_fake_langfuse(FakeServerOptions {
@@ -415,7 +285,7 @@ fn sessions_with_an_api_answering_401_exits_1_and_leaves_the_stored_file_untouch
     // When
     let result = run(
         &ctx,
-        &["--sessions", "--source", "langfuse", "--out", &ctx.store],
+        &["--source", "langfuse", "--out", &ctx.store],
         &test_keys(&server.url),
     );
 
@@ -475,37 +345,26 @@ fn assert_default_store(capture_args: &[&str], expected_store: &str) {
 }
 
 #[test]
-fn capture_sh_id_with_source_langfuse_defaults_to_the_langfuse_sub_store() {
-    assert_default_store(
-        &["--id", CAPTURE_ID, "--source", "langfuse"],
-        ".agent-captures/langfuse",
-    );
+fn capture_sh_with_source_langfuse_defaults_to_the_langfuse_sub_store() {
+    assert_default_store(&["--source", "langfuse"], ".agent-captures/langfuse");
 }
 
 #[test]
-fn capture_sh_id_with_source_equals_langfuse_defaults_to_the_langfuse_sub_store() {
-    assert_default_store(&["--id", CAPTURE_ID, "--source=langfuse"], ".agent-captures/langfuse");
+fn capture_sh_with_source_equals_langfuse_defaults_to_the_langfuse_sub_store() {
+    assert_default_store(&["--source=langfuse"], ".agent-captures/langfuse");
 }
 
 #[test]
-fn capture_sh_id_with_source_claude_code_defaults_to_the_store() {
-    assert_default_store(&["--id", CAPTURE_ID, "--source", "claude-code"], ".agent-captures");
+fn capture_sh_with_source_claude_code_defaults_to_the_store() {
+    assert_default_store(&["--source", "claude-code"], ".agent-captures");
 }
 
 #[test]
-fn capture_sh_sessions_with_source_langfuse_defaults_to_the_langfuse_sub_store() {
-    assert_default_store(&["--sessions", "--source", "langfuse"], ".agent-captures/langfuse");
+fn capture_sh_with_source_oz_defaults_to_the_oz_sub_store() {
+    assert_default_store(&["--source", "oz", "--oz-runs", "run-1"], ".agent-captures/oz");
 }
 
 #[test]
-fn capture_sh_id_with_source_oz_defaults_to_the_oz_sub_store() {
-    assert_default_store(
-        &["--id", CAPTURE_ID, "--source", "oz", "--oz-runs", "run-1"],
-        ".agent-captures/oz",
-    );
-}
-
-#[test]
-fn capture_sh_sessions_with_source_equals_oz_defaults_to_the_oz_sub_store() {
-    assert_default_store(&["--sessions", "--source=oz", "--oz-dir", "runs"], ".agent-captures/oz");
+fn capture_sh_with_source_equals_oz_defaults_to_the_oz_sub_store() {
+    assert_default_store(&["--source=oz", "--oz-dir", "runs"], ".agent-captures/oz");
 }

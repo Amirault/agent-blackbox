@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use super::collapse_deltas::{CollapsedNode, summarize_collapsed_node};
-use crate::domain::merge_bundle::stable_sort_by;
+use crate::domain::merge_events::stable_sort_by;
 use crate::js::string::locale_compare;
 use crate::js::{Object, Value};
 

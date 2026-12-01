@@ -3,10 +3,10 @@
 use std::fs;
 use std::io::Read;
 
-use super::jsonl_bundle_store::{content_lines, node_io_message, read_text};
+use super::jsonl_file::{content_lines, node_io_message, read_text};
 use super::jsonl_sink::JsonlSink;
 use super::session_file_name::session_file_name;
-use crate::domain::models::{BundleSource, EventRecord, SessionFile, SessionHeader};
+use crate::domain::models::{EventRecord, SessionFile, SessionHeader, Source};
 use crate::domain::ports::{SessionStore, StoredSessionEntry, StoredSessions};
 use crate::js::string::{js_cmp, js_trim};
 use crate::js::{Object, Value, json, path};
@@ -78,7 +78,7 @@ fn guard(file_name: &str, file: &str) -> Result<SessionHeader, String> {
     Ok(header)
 }
 
-fn source_matches(header: &SessionHeader, source: BundleSource) -> bool {
+fn source_matches(header: &SessionHeader, source: Source) -> bool {
     header.source.as_str() == Some(source.as_str())
 }
 
@@ -88,11 +88,7 @@ fn source_matches(header: &SessionHeader, source: BundleSource) -> bool {
 /// loudly — unless `no_merge`, where each violation becomes a warning and the
 /// entry is skipped. A file of another source is set aside in
 /// `other_sources`: it only conflicts if this run gathers its conversation.
-pub fn scan_stored_sessions(
-    sessions_dir: &str,
-    source: BundleSource,
-    no_merge: bool,
-) -> Result<StoredSessions, String> {
+pub fn scan_stored_sessions(sessions_dir: &str, source: Source, no_merge: bool) -> Result<StoredSessions, String> {
     let mut result = StoredSessions::default();
     let Ok(entries) = fs::read_dir(sessions_dir) else {
         return Ok(result);
@@ -189,7 +185,7 @@ impl JsonlSessionStore {
 }
 
 impl SessionStore for JsonlSessionStore {
-    fn scan(&self, source: BundleSource, no_merge: bool) -> Result<StoredSessions, String> {
+    fn scan(&self, source: Source, no_merge: bool) -> Result<StoredSessions, String> {
         scan_stored_sessions(&path::join(&[&self.out_dir, "sessions"]), source, no_merge)
     }
 

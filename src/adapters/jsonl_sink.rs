@@ -4,7 +4,7 @@ use std::fs;
 use std::io;
 
 use super::session_file_name::session_file_name;
-use crate::domain::models::{CaptureBundle, EventRecord, SessionHeader};
+use crate::domain::models::{EventRecord, SessionHeader};
 use crate::js::{date, path};
 
 /// Line 1 is the header; every subsequent line is one time-ordered event.
@@ -39,17 +39,7 @@ impl JsonlSink {
         }
     }
 
-    /// Write a bundle to `<outDir>/<capture_id>.jsonl`; returns the path.
-    pub fn write(&self, bundle: &CaptureBundle) -> io::Result<String> {
-        fs::create_dir_all(&self.out_dir)?;
-        let capture_id = crate::domain::models::js_display(bundle.header.get("capture_id"));
-        let out_path = path::join(&[&self.out_dir, &format!("{capture_id}.jsonl")]);
-        write_atomically(&out_path, &render(&bundle.header, &bundle.events))?;
-        Ok(out_path)
-    }
-
-    /// Write one exported session to `<outDir>/sessions/<file>.jsonl`; the
-    /// subdirectory keeps marker bundles and session exports disjoint.
+    /// Write one exported session to `<outDir>/sessions/<file>.jsonl`.
     pub fn write_session(&self, header: &SessionHeader, events: &[EventRecord]) -> io::Result<String> {
         let sessions_dir = path::join(&[&self.out_dir, "sessions"]);
         fs::create_dir_all(&sessions_dir)?;

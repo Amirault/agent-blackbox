@@ -13,9 +13,9 @@ use fixtures::oz_runs::{conversation_json, message, run_command, run_json, step,
 #[allow(unused_imports)]
 use {adapters as _, domain as _, js as _};
 
-const MARKER: &str = ": CAPTURE_MARKER v=1 id=greeting-fix";
+const COMMAND: &str = "npm test";
 
-fn conversation(cid: &str, marker: &str) -> String {
+fn conversation(cid: &str, command: &str) -> String {
     conversation_json(
         cid,
         &[step(
@@ -25,7 +25,7 @@ fn conversation(cid: &str, marker: &str) -> String {
                     "assistant",
                     "2026-10-20T09:00:02Z",
                     "req-1",
-                    &[run_command("c1", marker)],
+                    &[run_command("c1", command)],
                 ),
             ],
             &[],
@@ -50,49 +50,34 @@ fn read_lines(path: &str) -> Vec<String> {
 }
 
 #[test]
-fn given_saved_runs_when_the_oz_cli_runs_should_write_the_marked_conversation_bundle() {
+fn given_saved_runs_when_the_oz_cli_runs_should_write_one_session_per_conversation() {
     // Given
     let temp = TempDir::new("capture-oz-dir-");
     let runs = temp.join("runs");
     std::fs::create_dir_all(&runs).expect("runs dir");
-    for (run_id, cid, marker) in [
-        ("run-a", "conv-a", MARKER),
-        ("run-b", "conv-b", ": CAPTURE_MARKER v=1 id=other"),
-    ] {
+    for (run_id, cid) in [("run-a", "conv-a"), ("run-b", "conv-b")] {
         let saved = format!(
             r#"{{"run":{},"conversation":{}}}"#,
             run_json(run_id, cid, "2026-10-20T09:10:00Z"),
-            conversation(cid, marker)
+            conversation(cid, COMMAND)
         );
         std::fs::write(format!("{runs}/{cid}.json"), saved).expect("write run");
     }
 
     // When
-    let result = run_cli(
-        &[
-            "--source",
-            "oz",
-            "--id",
-            "greeting-fix",
-            "--oz-dir",
-            &runs,
-            "--out",
-            "out",
-        ],
-        &temp,
-        &[],
-    );
+    let result = run_cli(&["--source", "oz", "--oz-dir", &runs, "--out", "out"], &temp, &[]);
 
     // Then
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert!(
-        result.stdout.contains("(2 events, 1 conversations)"),
+        result
+            .stdout
+            .contains("2 sessions: 2 written, 0 unchanged, 0 untouched"),
         "{}",
         result.stdout
     );
-    let lines = read_lines(&temp.join("out/greeting-fix.jsonl"));
+    let lines = read_lines(&temp.join("out/sessions/conv-a.jsonl"));
     assert!(lines[0].contains(r#""source":"oz""#), "{}", lines[0]);
-    assert!(lines[0].contains(r#""conversation_ids":["conv-a"]"#), "{}", lines[0]);
     assert!(
         lines[1].contains(r#""kind":"query""#) && lines[1].contains(r#""usage":"#),
         "{}",
@@ -115,7 +100,7 @@ fn given_run_ids_when_the_oz_cli_runs_should_fetch_them_through_oz_and_export_se
         run_json("run-a", "conv-a", "2026-10-20T09:10:00Z"),
     )
     .expect("run");
-    std::fs::write(temp.join("conversation.json"), conversation("conv-a", MARKER)).expect("conversation");
+    std::fs::write(temp.join("conversation.json"), conversation("conv-a", COMMAND)).expect("conversation");
     let script = format!(
         "#!/bin/sh\necho \"$@\" >> '{log}'\nif [ \"$2\" = conversation ]; then cat '{conversation}'; else cat '{run}'; fi\n",
         log = temp.join("oz.log"),
@@ -129,7 +114,7 @@ fn given_run_ids_when_the_oz_cli_runs_should_fetch_them_through_oz_and_export_se
 
     // When
     let result = run_cli(
-        &["--sessions", "--source", "oz", "--oz-runs", "run-a", "--out", "out"],
+        &["--source", "oz", "--oz-runs", "run-a", "--out", "out"],
         &temp,
         &[("PATH", &path)],
     );
@@ -159,7 +144,7 @@ fn given_no_runs_when_the_oz_cli_runs_should_exit_with_a_usage_error() {
     let temp = TempDir::new("capture-oz-none-");
 
     // When
-    let result = run_cli(&["--source", "oz", "--id", "greeting-fix"], &temp, &[]);
+    let result = run_cli(&["--source", "oz"], &temp, &[]);
 
     // Then
     assert_eq!(result.exit_code, 2, "{}", result.stderr);

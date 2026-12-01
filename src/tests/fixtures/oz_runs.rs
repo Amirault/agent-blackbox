@@ -83,9 +83,9 @@ pub fn conversation(conversation_id: &str, steps: &[String]) -> Object {
     object(&conversation_json(conversation_id, steps))
 }
 
-/// A marked conversation: prompt, answer + marker call, its result, a file
+/// A conversation running one shell command: prompt, answer + command, its result, a file
 /// read and its result.
-pub fn marked_conversation(conversation_id: &str, marker: &str) -> Object {
+pub fn conversation_running(conversation_id: &str, command: &str) -> Object {
     conversation(
         conversation_id,
         &[step(
@@ -100,13 +100,13 @@ pub fn marked_conversation(conversation_id: &str, marker: &str) -> Object {
                     "assistant",
                     "2026-10-20T09:00:02.123456789Z",
                     "req-1",
-                    &[text("Tagging the session first."), run_command("call-1", marker)],
+                    &[text("Running the tests first."), run_command("call-1", command)],
                 ),
                 message(
                     "tool",
                     "2026-10-20T09:00:03Z",
                     "req-1",
-                    &[command_result("call-1", marker, "", 0)],
+                    &[command_result("call-1", command, "", 0)],
                 ),
                 message(
                     "assistant",

@@ -79,7 +79,7 @@ fn seed_example2(claude_root: &str) {
 }
 
 #[test]
-fn cli_rerun_of_sessions_mode_exits_0_twice_and_reports_both_sessions_unchanged() {
+fn cli_rerun_exits_0_twice_and_reports_both_sessions_unchanged() {
     // Given
     let tmp = TempDir::new("wa-cc-sessions-");
     let claude_root = tmp.join(".claude/projects");
@@ -89,7 +89,6 @@ fn cli_rerun_of_sessions_mode_exits_0_twice_and_reports_both_sessions_unchanged(
     let run = || {
         common::run_cli(
             &[
-                "--sessions",
                 "--source",
                 "claude-code",
                 "--since",

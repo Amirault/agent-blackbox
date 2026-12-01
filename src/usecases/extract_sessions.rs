@@ -1,12 +1,10 @@
-//! Session mode (`--sessions`): every conversation, one file each.
+//! The session export: every conversation, one file each.
 
 use std::collections::HashSet;
 
 use crate::domain::causal_sort::causal_order;
-use crate::domain::merge_bundle::merge_event_lists;
-use crate::domain::models::{
-    BundleSource, EventRecord, SessionHeader, SessionRunSummary, WrittenSession, session_event,
-};
+use crate::domain::merge_events::merge_event_lists;
+use crate::domain::models::{EventRecord, SessionHeader, SessionRunSummary, Source, WrittenSession, session_event};
 use crate::domain::ordered_map::OrderedMap;
 use crate::domain::ports::{ReadSessionsOptions, SessionReader, SessionStore, StoredSessionEntry};
 use crate::domain::session_grep::SessionGrep;
@@ -15,7 +13,7 @@ use crate::js::date;
 
 pub struct ExtractSessionsOptions {
     /// The run's source (drives the stored-file guards).
-    pub source: BundleSource,
+    pub source: Source,
     pub since: Option<String>,
     /// Raw `--until` value, when given.
     pub until: Option<String>,
@@ -26,7 +24,7 @@ pub struct ExtractSessionsOptions {
     pub no_merge: bool,
 }
 
-/// Orchestrate the non-marker session export from a SessionReader into a SessionStore:
+/// Orchestrate the session export from a SessionReader into a SessionStore:
 ///
 /// 1. Scan `<outDir>/sessions/*.jsonl` headers (first line only), guarded.
 /// 2. Read the source once; only changed conversations are gathered.

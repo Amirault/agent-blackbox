@@ -7,17 +7,12 @@ use super::fixtures::fixture_db::{
 };
 use super::fixtures::protobuf::encode_string;
 use crate::adapters::warp_conversation_reader::WarpConversationReader;
-use crate::domain::models::{BundleSource, EventKind, SessionHeader};
+use crate::domain::models::{EventKind, SessionHeader, Source};
 use crate::domain::ordered_map::OrderedMap;
 use crate::domain::ports::{ReadSessionsOptions, SessionReader, SessionsRead};
 
 fn stored_header(conversation_id: &str, last_modified: Option<&str>) -> SessionHeader {
-    SessionHeader::fresh(
-        conversation_id,
-        BundleSource::Warp,
-        last_modified,
-        "2026-07-01T00:00:00.000Z",
-    )
+    SessionHeader::fresh(conversation_id, Source::Warp, last_modified, "2026-07-01T00:00:00.000Z")
 }
 
 /// A temp dir holding a fresh fixture DB `f.db` (the `beforeEach`).
@@ -72,7 +67,7 @@ fn enumeration_unions_both_durable_tables_and_takes_the_max_stamp() {
     let read = read_sessions(&db_path, ReadSessionsOptions::default());
 
     // Then
-    assert_eq!(read.source, BundleSource::Warp);
+    assert_eq!(read.source, Source::Warp);
     let stamp = |cid: &str| {
         read.sessions
             .iter()
@@ -107,7 +102,7 @@ fn since_enumerates_only_conversations_at_or_after_the_cutoff() {
 }
 
 #[test]
-fn gather_collects_queries_blocks_and_tasks_for_each_cid_only_without_any_marker() {
+fn gather_collects_queries_blocks_and_tasks_for_each_cid_only() {
     // Given — c1 with all three event kinds, its task row tagged like a subagent task; c2 separate
     let (_tmp, db_path, db) = setup();
     seed_conversation(&db, "c1", Some("2026-06-30 10:00:00.000000"));
@@ -134,16 +129,7 @@ fn gather_collects_queries_blocks_and_tasks_for_each_cid_only_without_any_marker
     // When
     let read = read_sessions(&db_path, ReadSessionsOptions::default());
 
-    // Then — no marker rows exist anywhere; both conversations still enumerate and gather
-    let marker_rows: i64 = db
-        .query_row(
-            "SELECT COUNT(*) AS n FROM commands WHERE command LIKE '%CAPTURE_MARKER%'",
-            [],
-            |row| row.get(0),
-        )
-        .expect("count");
-    assert_eq!(marker_rows, 0);
-
+    // Then — both conversations enumerate and gather
     let c1 = read.reads.get(&"c1".to_string()).expect("c1");
     let kinds: Vec<EventKind> = c1.drafts.iter().map(|d| d.kind).collect();
     assert_eq!(

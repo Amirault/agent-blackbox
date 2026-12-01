@@ -1,21 +1,16 @@
 //! Hermes' canonical `<HERMES_HOME>/state.db` SQLite store.
 //!
-//! Marker mode binds an exact marker line run by an assistant `terminal` /
-//! `run_shell_command` tool call; compression continuations and delegate
-//! subagents inherit their parent's binding through `parent_session_id`.
-//! Session mode exports one file per lineage root. Every read runs inside one
+//! One file per lineage root: compression continuations and delegate subagents
+//! join their root through `parent_session_id`. Every read runs inside one
 //! deferred read transaction on a read-only connection.
 
 use std::collections::{HashMap, HashSet};
 
 use super::sqlite_readable_db::{Cell, ReadableDb, Row};
-use crate::domain::capture_marker::{ExactMarker, exact_markers_in_command};
-use crate::domain::merge_bundle::stable_sort_by;
-use crate::domain::models::{BundleSource, EventDraft, EventKind, Label, Role, SessionInfo, SkippedRow};
+use crate::domain::merge_events::stable_sort_by;
+use crate::domain::models::{EventDraft, EventKind, Role, SessionInfo, SkippedRow, Source};
 use crate::domain::ordered_map::OrderedMap;
-use crate::domain::ports::{
-    CaptureRead, ConversationReader, ReadSessionsOptions, SessionGather, SessionReader, SessionsRead,
-};
+use crate::domain::ports::{ReadSessionsOptions, SessionGather, SessionReader, SessionsRead};
 use crate::domain::skip_unchanged::should_gather;
 use crate::domain::source_errors::ReadError;
 use crate::js::string::{js_cmp, js_trim};
@@ -64,7 +59,7 @@ struct Columns {
     messages: HashSet<String>,
 }
 
-/// One Hermes session for `--sessions`: a lineage root and the rows that join it.
+/// One exported Hermes session: a lineage root and the rows that join it.
 struct SessionGroup {
     info: SessionInfo,
     members: Vec<SessionRow>,
@@ -81,8 +76,7 @@ const REQUIRED_MESSAGES: [&str; 8] = [
     "tool_name",
     "timestamp",
 ];
-const MARKER_TOOLS: [&str; 2] = ["terminal", "run_shell_command"];
-const MARKER_ANCHOR: &str = "CAPTURE_MARKER";
+const SHELL_TOOLS: [&str; 2] = ["terminal", "run_shell_command"];
 
 fn cell_value(cell: &Cell) -> Value {
     super::readers::cell_to_value(cell)
@@ -230,18 +224,6 @@ fn message_row(r: &Row) -> MessageRow {
     }
 }
 
-fn read_marker_messages(db: &ReadableDb, columns: &HashSet<String>) -> Result<Vec<MessageRow>, ReadError> {
-    let sql = format!(
-        "{}
-        WHERE role = 'assistant'
-          AND tool_calls IS NOT NULL
-          AND instr(tool_calls, ?) > 0
-        ORDER BY id",
-        message_select(columns)
-    );
-    Ok(db.all(&sql, &[&MARKER_ANCHOR])?.iter().map(message_row).collect())
-}
-
 fn read_bound_messages<'a>(
     db: &ReadableDb,
     columns: &HashSet<String>,
@@ -344,7 +326,7 @@ fn js_max(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) }
 }
 
-/// Walk up the workflow parents (the marker-mode lineage rule) to the topmost known row.
+/// Walk up the workflow parents (the lineage rule) to the topmost known row.
 fn lineage_root_id(session: &SessionRow, by_id: &HashMap<&str, &SessionRow>) -> String {
     let mut visited: HashSet<&str> = [session.id.as_str()].into();
     let mut current = session;
@@ -455,85 +437,6 @@ fn parse_tool_call(value: &Value) -> Result<ToolCall, String> {
     })
 }
 
-fn bind_sessions(
-    sessions: &[SessionRow],
-    marker_messages: &[MessageRow],
-    capture_id: &str,
-    skipped: &mut Vec<SkippedRow>,
-) -> OrderedMap<String, Label> {
-    let mut markers_by_session: OrderedMap<String, Vec<ExactMarker>> = OrderedMap::new();
-    for row in marker_messages {
-        for call in parse_tool_calls(row, None) {
-            let markers = markers_from_tool_call(&call);
-            if markers.is_empty() {
-                continue;
-            }
-            markers_by_session
-                .entry_or_insert_with(row.session_id.clone(), Vec::new)
-                .extend(markers);
-        }
-    }
-
-    let mut explicit_labels: HashMap<String, Label> = HashMap::new();
-    let mut barriers: HashSet<String> = HashSet::new();
-    for (session_id, markers) in markers_by_session.iter() {
-        let mut target_labels: Vec<&str> = Vec::new();
-        for marker in markers.iter().filter(|m| m.capture_id == capture_id) {
-            if !target_labels.contains(&marker.label.as_str()) {
-                target_labels.push(&marker.label);
-            }
-        }
-        match target_labels.len() {
-            1 => {
-                explicit_labels.insert(session_id.clone(), target_labels[0].to_string());
-            }
-            0 => {
-                barriers.insert(session_id.clone());
-            }
-            _ => {
-                barriers.insert(session_id.clone());
-                skipped.push(SkippedRow::new(
-                    "messages",
-                    "same session has markers for multiple labels",
-                    format!("{session_id}: {}", target_labels.join(", ")),
-                ));
-            }
-        }
-    }
-
-    let by_id: HashMap<&str, &SessionRow> = sessions.iter().map(|s| (s.id.as_str(), s)).collect();
-    let mut label_by_cid = OrderedMap::new();
-    for session in sessions {
-        if let Some(label) = nearest_marked_label(session, &by_id, &explicit_labels, &barriers) {
-            label_by_cid.insert(session.id.clone(), label);
-        }
-    }
-    label_by_cid
-}
-
-fn nearest_marked_label(
-    session: &SessionRow,
-    by_id: &HashMap<&str, &SessionRow>,
-    explicit_labels: &HashMap<String, Label>,
-    barriers: &HashSet<String>,
-) -> Option<Label> {
-    let mut visited: HashSet<&str> = HashSet::new();
-    let mut current = Some(session);
-    while let Some(row) = current {
-        if !visited.insert(row.id.as_str()) {
-            break;
-        }
-        if let Some(label) = explicit_labels.get(&row.id) {
-            return Some(label.clone());
-        }
-        if barriers.contains(&row.id) {
-            return None;
-        }
-        current = workflow_parent_id(row, by_id).and_then(|id| by_id.get(id.as_str()).copied());
-    }
-    None
-}
-
 fn workflow_parent_id(session: &SessionRow, by_id: &HashMap<&str, &SessionRow>) -> Option<String> {
     let parent_id = session.parent_session_id.as_ref()?;
     if session.source.as_deref() == Some("tool") {
@@ -556,16 +459,6 @@ fn parse_model_config(raw: Option<&str>) -> Object {
         Some(Ok(Value::Object(o))) => o,
         _ => Object::new(),
     }
-}
-
-fn markers_from_tool_call(call: &ToolCall) -> Vec<ExactMarker> {
-    if !MARKER_TOOLS.contains(&call.name.as_str()) {
-        return vec![];
-    }
-    call.arguments
-        .get_str("command")
-        .map(exact_markers_in_command)
-        .unwrap_or_default()
 }
 
 fn drafts_from_message(
@@ -663,39 +556,12 @@ fn drafts_from_message(
 }
 
 fn tool_call_content(call: &ToolCall) -> String {
-    if MARKER_TOOLS.contains(&call.name.as_str())
+    if SHELL_TOOLS.contains(&call.name.as_str())
         && let Some(command) = call.arguments.get_str("command")
     {
         return command.to_string();
     }
     call.arguments.to_json()
-}
-
-impl ConversationReader for HermesConversationReader {
-    fn read_capture(&self, capture_id: &str) -> Result<CaptureRead, ReadError> {
-        self.with_snapshot(|db, columns| {
-            let sessions = read_session_rows(db, &columns.sessions)?;
-            let marker_messages = read_marker_messages(db, &columns.messages)?;
-            let mut skipped = Vec::new();
-            let label_by_cid = bind_sessions(&sessions, &marker_messages, capture_id, &mut skipped);
-            let messages = read_bound_messages(db, &columns.messages, label_by_cid.keys(), &mut skipped)?;
-            let by_id: HashMap<&str, &SessionRow> = sessions.iter().map(|s| (s.id.as_str(), s)).collect();
-            let bound: HashSet<String> = label_by_cid.keys().cloned().collect();
-            let mut drafts = Vec::new();
-            for message in &messages {
-                drafts.extend(drafts_from_message(message, &bound, &by_id)?);
-            }
-            Ok(CaptureRead {
-                source: BundleSource::Hermes,
-                label_by_cid,
-                drafts,
-                skipped,
-                unbindable: vec![],
-                collisions: vec![],
-                heuristic_bindings: vec![],
-            })
-        })
-    }
 }
 
 impl SessionReader for HermesConversationReader {
@@ -727,7 +593,7 @@ impl SessionReader for HermesConversationReader {
                 );
             }
             Ok(SessionsRead {
-                source: BundleSource::Hermes,
+                source: Source::Hermes,
                 sessions: selected.into_iter().map(|g| g.info).collect(),
                 reads,
             })

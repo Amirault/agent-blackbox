@@ -2,13 +2,10 @@
 //! lives in `tests/claude_code_transcript_reader_cli.rs`).
 
 use super::fixtures::TempDir;
+use super::session_export::{export, session_events};
 use crate::adapters::claude_code_transcript_reader::ClaudeCodeTranscriptReader;
-use crate::domain::models::SkippedRow;
-use crate::domain::ports::ConversationReader;
+use crate::domain::models::{SessionRunSummary, SkippedRow, Source};
 use crate::js::{Object, Value};
-use crate::usecases::extract_bundle::{ExtractOptions, ExtractResult, extract_bundle};
-
-const SPEC: &str = "2026-06-30-multiquote-limit-5";
 
 fn obj(pairs: Vec<(&str, Value)>) -> Object {
     let mut object = Object::new();
@@ -131,37 +128,33 @@ fn bash(id: &str, command: &str) -> Object {
     tool_use(id, "Bash", obj(vec![("command", s(command))]))
 }
 
-fn marker_command(label: &str) -> String {
-    format!(": CAPTURE_MARKER v=1 id={SPEC} label={label}")
-}
-
 struct Env {
     _tmp: TempDir,
     claude_root: String,
+    out_dir: String,
 }
 
 fn env() -> Env {
     let tmp = TempDir::new("wa-claude-");
     let claude_root = tmp.join(".claude/projects");
-    Env { _tmp: tmp, claude_root }
+    let out_dir = tmp.join("out");
+    Env {
+        _tmp: tmp,
+        claude_root,
+        out_dir,
+    }
 }
 
-fn extract(claude_root: &str) -> ExtractResult {
-    extract_bundle(
+fn extract(claude_root: &str, out_dir: &str) -> SessionRunSummary {
+    export(
         &ClaudeCodeTranscriptReader::new(Some(claude_root.to_string())),
-        SPEC,
-        ExtractOptions::default(),
+        out_dir,
+        Source::ClaudeCode,
     )
-    .expect("extract bundle")
 }
 
-fn strings(value: Option<&Value>) -> Vec<String> {
-    value
-        .and_then(Value::as_array)
-        .expect("array")
-        .iter()
-        .map(|v| v.as_str().expect("string").to_string())
-        .collect()
+fn written_ids(summary: &SessionRunSummary) -> Vec<&str> {
+    summary.written.iter().map(|w| w.conversation_id.as_str()).collect()
 }
 
 /// `expect(events).toContainEqual(expect.objectContaining({...fields, meta: objectContaining(meta)}))`.
@@ -181,9 +174,13 @@ fn reasons(rows: &[SkippedRow]) -> Vec<&str> {
 }
 
 #[test]
-fn transcripts_with_spec_markers_are_grouped_by_label_with_claude_events_preserved() {
-    // Given — one Claude Code session per label, each bound by the existing CAPTURE_MARKER no-op command.
-    let Env { _tmp, claude_root } = env();
+fn each_transcript_becomes_one_session_with_claude_events_preserved() {
+    // Given — three Claude Code sessions: prompts, assistant text, Bash calls and their results.
+    let Env {
+        _tmp,
+        claude_root,
+        out_dir,
+    } = env();
     write_transcript(
         &claude_root,
         "session-specify",
@@ -192,23 +189,13 @@ fn transcripts_with_spec_markers_are_grouped_by_label_with_claude_events_preserv
                 "session-specify",
                 "u1",
                 "2026-06-30T09:00:00.000Z",
-                s(&format!("please specify {SPEC}")),
+                s("please specify the multiquote limit"),
             ),
             assistant_entry(
                 "session-specify",
                 "a1",
                 "2026-06-30T09:00:01.000Z",
-                vec![
-                    text_block("I will write the spec."),
-                    bash("toolu_spec", &marker_command("specify")),
-                ],
-            ),
-            tool_result_entry(
-                "session-specify",
-                "r1",
-                "2026-06-30T09:00:02.000Z",
-                "toolu_spec",
-                "done",
+                vec![text_block("I will write the spec.")],
             ),
         ],
     );
@@ -220,16 +207,13 @@ fn transcripts_with_spec_markers_are_grouped_by_label_with_claude_events_preserv
                 "session-implement",
                 "u2",
                 "2026-06-30T10:00:00.000Z",
-                s(&format!("implement {SPEC}")),
+                s("implement the multiquote limit"),
             ),
             assistant_entry(
                 "session-implement",
                 "a2",
                 "2026-06-30T10:00:01.000Z",
-                vec![
-                    bash("toolu_impl", &marker_command("implement")),
-                    bash("toolu_test", "npm test"),
-                ],
+                vec![bash("toolu_lint", "npm run lint"), bash("toolu_test", "npm test")],
             ),
             tool_result_entry(
                 "session-implement",
@@ -240,48 +224,29 @@ fn transcripts_with_spec_markers_are_grouped_by_label_with_claude_events_preserv
             ),
         ],
     );
-    write_transcript(
-        &claude_root,
-        "session-gate",
-        &[
-            user_entry(
-                "session-gate",
-                "u3",
-                "2026-06-30T11:00:00.000Z",
-                s(&format!("validate {SPEC}")),
-            ),
-            assistant_entry(
-                "session-gate",
-                "a3",
-                "2026-06-30T11:00:01.000Z",
-                vec![
-                    text_block("Gate is green."),
-                    bash("toolu_gate", &marker_command("review")),
-                ],
-            ),
-        ],
-    );
 
     // When
-    let ExtractResult { bundle, summary } = extract(&claude_root);
+    let summary = extract(&claude_root, &out_dir);
 
     // Then
-    assert_eq!(bundle.header.get_str("source"), Some("claude-code"));
-    assert_eq!(
-        strings(bundle.header.get("conversation_ids")),
-        vec!["session-specify", "session-implement", "session-gate"]
-    );
-    assert_eq!(
-        bundle
-            .header
-            .get("conversations_per_label")
-            .map(Value::to_json)
-            .as_deref(),
-        Some(r#"{"specify":1,"implement":1,"review":1}"#)
-    );
+    let mut written = written_ids(&summary);
+    written.sort_unstable();
+    assert_eq!(written, vec!["session-implement", "session-specify"]);
     assert_eq!(summary.skipped_rows, vec![]);
 
-    let events = &bundle.events;
+    let specify = session_events(&out_dir, "session-specify");
+    assert!(contains_event(
+        &specify,
+        &[
+            ("conversation_id", "session-specify"),
+            ("role", "user"),
+            ("kind", "query"),
+            ("content", "please specify the multiquote limit"),
+        ],
+        &[("cwd", "/Users/dev/acme/app"), ("git_branch", "main")],
+    ));
+
+    let events = session_events(&out_dir, "session-implement");
     let seqs: Vec<f64> = events
         .iter()
         .map(|e| e.get("seq").and_then(Value::as_f64).expect("seq"))
@@ -292,23 +257,10 @@ fn transcripts_with_spec_markers_are_grouped_by_label_with_claude_events_preserv
     let mut sorted_ts = ts.clone();
     sorted_ts.sort_unstable();
     assert_eq!(ts, sorted_ts);
-
     assert!(contains_event(
-        events,
-        &[
-            ("conversation_id", "session-specify"),
-            ("label", "specify"),
-            ("role", "user"),
-            ("kind", "query"),
-            ("content", &format!("please specify {SPEC}")),
-        ],
-        &[("cwd", "/Users/dev/acme/app"), ("git_branch", "main")],
-    ));
-    assert!(contains_event(
-        events,
+        &events,
         &[
             ("conversation_id", "session-implement"),
-            ("label", "implement"),
             ("role", "assistant"),
             ("kind", "tool_call"),
             ("content", "npm test"),
@@ -316,10 +268,9 @@ fn transcripts_with_spec_markers_are_grouped_by_label_with_claude_events_preserv
         &[("tool", "Bash"), ("tool_use_id", "toolu_test")],
     ));
     assert!(contains_event(
-        events,
+        &events,
         &[
             ("conversation_id", "session-implement"),
-            ("label", "implement"),
             ("role", "tool"),
             ("kind", "tool_result"),
             ("content", "all tests passed"),
@@ -329,97 +280,14 @@ fn transcripts_with_spec_markers_are_grouped_by_label_with_claude_events_preserv
 }
 
 #[test]
-fn marker_only_mentioned_in_a_prompt_is_not_bound_as_a_captured_label() {
-    // Given — Claude Code records failed unauthenticated prompts too; a text mention
-    // must not count as the label marker unless Claude actually emitted the Bash tool_use.
-    let Env { _tmp, claude_root } = env();
-    write_transcript(
-        &claude_root,
-        "session-mention-only",
-        &[
-            user_entry(
-                "session-mention-only",
-                "u1",
-                "2026-06-30T09:00:00.000Z",
-                s(&marker_command("specify")),
-            ),
-            assistant_entry(
-                "session-mention-only",
-                "a1",
-                "2026-06-30T09:00:01.000Z",
-                vec![text_block("Not logged in · Please run /login")],
-            ),
-        ],
-    );
-
-    // When
-    let ExtractResult { bundle, summary } = extract(&claude_root);
-
-    // Then
-    assert_eq!(bundle.header.get_str("source"), Some("claude-code"));
-    assert_eq!(strings(bundle.header.get("conversation_ids")), Vec::<String>::new());
-    assert_eq!(summary.conversations, 0);
-    assert_eq!(summary.events, 0);
-}
-
-#[test]
-fn marker_shaped_command_on_a_non_bash_tool_use_is_not_bound() {
-    // Given — CAPTURE_MARKER is a shell no-op; only Bash tool_use blocks prove it was emitted.
-    let Env { _tmp, claude_root } = env();
-    write_transcript(
-        &claude_root,
-        "session-non-bash",
-        &[assistant_entry(
-            "session-non-bash",
-            "a1",
-            "2026-06-30T09:00:00.000Z",
-            vec![tool_use(
-                "toolu_write",
-                "Write",
-                obj(vec![
-                    ("command", s(&marker_command("specify"))),
-                    ("file_path", s("notes.md")),
-                ]),
-            )],
-        )],
-    );
-
-    // When
-    let ExtractResult { summary, .. } = extract(&claude_root);
-
-    // Then
-    assert_eq!(summary.conversations, 0);
-    assert_eq!(summary.events, 0);
-}
-
-#[test]
-fn marker_shaped_bash_tool_use_outside_an_assistant_turn_is_not_bound() {
-    // Given — Claude emits tool_use blocks from assistant turns; user/tool-result turns must not seed labels.
-    let Env { _tmp, claude_root } = env();
-    write_transcript(
-        &claude_root,
-        "session-user-tool-use",
-        &[user_entry(
-            "session-user-tool-use",
-            "u1",
-            "2026-06-30T09:00:00.000Z",
-            arr(vec![bash("toolu_user", &marker_command("specify"))]),
-        )],
-    );
-
-    // When
-    let ExtractResult { summary, .. } = extract(&claude_root);
-
-    // Then
-    assert_eq!(summary.conversations, 0);
-    assert_eq!(summary.events, 0);
-}
-
-#[test]
 fn timestamp_less_metadata_records_are_not_skipped_only_message_records_without_timestamp_are() {
     // Given — Claude Code appends session metadata (custom-title, last-prompt,
     // file-history-snapshot, …) without a timestamp; they are not events.
-    let Env { _tmp, claude_root } = env();
+    let Env {
+        _tmp,
+        claude_root,
+        out_dir,
+    } = env();
     let session_id = "session-metadata";
     let mut timestamp_less_prompt = user_entry(session_id, "u2", "unused", s("a prompt with no timestamp"));
     timestamp_less_prompt.remove("timestamp"); // `timestamp: undefined` is dropped by JSON.stringify
@@ -431,7 +299,7 @@ fn timestamp_less_metadata_records_are_not_skipped_only_message_records_without_
                 session_id,
                 "a1",
                 "2026-06-30T09:00:00.000Z",
-                vec![bash("toolu_spec", &marker_command("specify"))],
+                vec![bash("toolu_spec", "ls")],
             ),
             obj(vec![
                 ("type", s("custom-title")),
@@ -454,81 +322,21 @@ fn timestamp_less_metadata_records_are_not_skipped_only_message_records_without_
     );
 
     // When
-    let ExtractResult { summary, .. } = extract(&claude_root);
+    let summary = extract(&claude_root, &out_dir);
 
     // Then
-    assert_eq!(summary.conversations, 1);
+    assert_eq!(written_ids(&summary), vec![session_id]);
     assert_eq!(reasons(&summary.skipped_rows), vec!["missing timestamp"]);
 }
 
 #[test]
-fn implement_and_review_subagents_with_their_own_markers_bind_each_subagent_transcript_to_its_label() {
-    // Given — an autonomous-workflow run: both subagents share the parent sessionId
-    // and differ only by their agentId.
-    let Env { _tmp, claude_root } = env();
-    let session_id = "session-autonomous";
-    write_transcript(
-        &claude_root,
-        session_id,
-        &[user_entry(
-            session_id,
-            "u1",
-            "2026-06-30T10:00:00.000Z",
-            s(&format!("run the workflow on {SPEC}")),
-        )],
-    );
-    write_subagent_transcript(
-        &claude_root,
-        session_id,
-        "impl",
-        &[subagent_entry(
-            "impl",
-            assistant_entry(
-                session_id,
-                "a1",
-                "2026-06-30T10:00:01.000Z",
-                vec![bash("toolu_impl", &marker_command("implement"))],
-            ),
-        )],
-    );
-    write_subagent_transcript(
-        &claude_root,
-        session_id,
-        "rev",
-        &[subagent_entry(
-            "rev",
-            assistant_entry(
-                session_id,
-                "a2",
-                "2026-06-30T11:00:01.000Z",
-                vec![bash("toolu_rev", &marker_command("review"))],
-            ),
-        )],
-    );
-
-    // When
-    let ExtractResult { bundle, summary } = extract(&claude_root);
-
-    // Then
-    assert_eq!(
-        bundle
-            .header
-            .get("conversations_per_label")
-            .map(Value::to_json)
-            .as_deref(),
-        Some(r#"{"implement":1,"review":1}"#)
-    );
-    assert_eq!(
-        strings(bundle.header.get("conversation_ids")),
-        vec![format!("{session_id}/agent-impl"), format!("{session_id}/agent-rev")]
-    );
-    assert!(!reasons(&summary.skipped_rows).contains(&"same session has markers for multiple labels"));
-}
-
-#[test]
-fn single_label_session_with_a_marker_less_subagent_binds_the_subagent_under_the_plain_session_id() {
-    // Given — a manual implement session delegating a refactoring pass to a subagent.
-    let Env { _tmp, claude_root } = env();
+fn a_subagent_transcript_joins_its_parent_session() {
+    // Given — a session delegating a refactoring pass to a subagent.
+    let Env {
+        _tmp,
+        claude_root,
+        out_dir,
+    } = env();
     let session_id = "session-manual-implement";
     write_transcript(
         &claude_root,
@@ -537,7 +345,7 @@ fn single_label_session_with_a_marker_less_subagent_binds_the_subagent_under_the
             session_id,
             "a1",
             "2026-06-30T10:00:00.000Z",
-            vec![bash("toolu_impl", &marker_command("implement"))],
+            vec![bash("toolu_impl", "npm test")],
         )],
     );
     write_subagent_transcript(
@@ -556,37 +364,13 @@ fn single_label_session_with_a_marker_less_subagent_binds_the_subagent_under_the
     );
 
     // When
-    let ExtractResult { bundle, .. } = extract(&claude_root);
+    let summary = extract(&claude_root, &out_dir);
 
     // Then
-    assert_eq!(strings(bundle.header.get("conversation_ids")), vec![session_id]);
+    assert_eq!(written_ids(&summary), vec![session_id]);
     assert!(contains_event(
-        &bundle.events,
-        &[
-            ("conversation_id", session_id),
-            ("label", "implement"),
-            ("content", "Refactoring pass done."),
-        ],
+        &session_events(&out_dir, session_id),
+        &[("conversation_id", session_id), ("content", "Refactoring pass done."),],
         &[],
     ));
-}
-
-#[test]
-fn missing_transcript_root_reports_a_skipped_row_naming_the_directory() {
-    // Given
-    let reader = ClaudeCodeTranscriptReader::new(Some("/nonexistent/claude-root".to_string()));
-
-    // When
-    let read = reader.read_capture("any").expect("read capture");
-
-    // Then
-    assert_eq!(read.label_by_cid.len(), 0);
-    assert_eq!(
-        read.skipped,
-        vec![SkippedRow::new(
-            "claude-root",
-            "transcript root not found",
-            "/nonexistent/claude-root"
-        )]
-    );
 }

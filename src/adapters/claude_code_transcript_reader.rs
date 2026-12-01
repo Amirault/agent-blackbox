@@ -1,28 +1,23 @@
 //! Claude Code JSONL transcripts (`~/.claude/projects/**/*.jsonl`).
 //!
-//! Marker mode binds a `Bash` `tool_use` running the marker; conversations are
-//! keyed by `sessionId`, so subagent transcripts
-//! (`<session>/subagents/agent-<id>.jsonl`) join their parent — unless one
-//! session's markers carry several labels, in which case each subagent is keyed
-//! `<sessionId>/agent-<agentId>` and bound to its own label. Session mode
-//! exports one file per `sessionId`.
+//! Conversations are keyed by `sessionId`, so subagent transcripts
+//! (`<session>/subagents/agent-<id>.jsonl`) join their parent: one file per
+//! `sessionId`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::fs;
+use std::path::Path;
 
-use super::jsonl_bundle_store::read_text;
+use super::jsonl_file::read_text;
 use super::parallel::parallel_map;
-use super::readers::marker_reader::parse_marker;
-use crate::domain::merge_bundle::stable_sort_by;
-use crate::domain::models::{BundleSource, EventDraft, EventKind, Label, Role, SessionInfo, SkippedRow};
+use crate::domain::merge_events::stable_sort_by;
+use crate::domain::models::{EventDraft, EventKind, Role, SessionInfo, SkippedRow, Source};
 use crate::domain::ordered_map::OrderedMap;
-use crate::domain::ports::{
-    CaptureRead, ConversationReader, ReadSessionsOptions, SessionGather, SessionReader, SessionsRead,
-};
+use crate::domain::ports::{ReadSessionsOptions, SessionGather, SessionReader, SessionsRead};
 use crate::domain::skip_unchanged::should_gather;
 use crate::domain::source_errors::ReadError;
 use crate::js::string::{js_cmp, js_trim};
-use crate::js::{Object, Value, date, json, path, spread_push};
+use crate::js::{Object, Value, date, json, path};
 
 pub struct ClaudeCodeTranscriptReader {
     root_dir: String,
@@ -32,13 +27,6 @@ struct JsonlRecord {
     file_path: String,
     line_number: usize,
     value: Object,
-}
-
-#[derive(Clone)]
-struct MarkerHit {
-    conversation_id: String,
-    label: Label,
-    start_ts: String,
 }
 
 /// One Claude Code session: its `<session>.jsonl` plus `<session>/subagents/agent-*.jsonl`.
@@ -55,69 +43,9 @@ impl ClaudeCodeTranscriptReader {
     }
 }
 
-impl ConversationReader for ClaudeCodeTranscriptReader {
-    fn read_capture(&self, capture_id: &str) -> Result<CaptureRead, ReadError> {
-        let files = list_jsonl_files(&self.root_dir);
-        let mut skipped = Vec::new();
-        if fs::metadata(&self.root_dir).is_err() {
-            skipped.push(SkippedRow::new(
-                "claude-root",
-                "transcript root not found",
-                self.root_dir.clone(),
-            ));
-        }
-        // Pass 1: keep only the marker records and which conversations each file
-        // holds, so the whole store is never held in memory at once.
-        let scanned = parallel_map(&files, |file| scan_file(file, capture_id));
-        let mut marker_records = Vec::new();
-        let mut keys_by_file: Vec<HashSet<(String, Option<String>)>> = Vec::with_capacity(files.len());
-        for result in scanned {
-            let scan = result?;
-            spread_push(&mut skipped, scan.skipped).map_err(ReadError::Other)?;
-            marker_records.extend(scan.marker_records);
-            keys_by_file.push(scan.keys);
-        }
-
-        let split_sessions = multi_label_sessions(&find_marker_hits(&marker_records, capture_id, &HashSet::new()));
-        let marker_hits = find_marker_hits(&marker_records, capture_id, &split_sessions);
-        let label_by_cid = bind_labels(&marker_hits, &mut skipped);
-        let bound: HashSet<String> = label_by_cid.keys().cloned().collect();
-
-        // Pass 2: map the records of the files that hold a bound conversation.
-        let mut drafts = Vec::new();
-        for (file, keys) in files.iter().zip(&keys_by_file) {
-            let relevant = keys.iter().any(|(session, agent)| {
-                bound.contains(&key_conversation_id(session, agent.as_deref(), &split_sessions))
-            });
-            if !relevant {
-                continue;
-            }
-            let (records, _) = read_jsonl(file)?;
-            for record in &records {
-                drafts.extend(drafts_from_record(
-                    record,
-                    &bound,
-                    &split_sessions,
-                    &self.root_dir,
-                    &mut skipped,
-                ));
-            }
-        }
-        Ok(CaptureRead {
-            source: BundleSource::ClaudeCode,
-            label_by_cid,
-            drafts,
-            skipped,
-            unbindable: vec![],
-            collisions: vec![],
-            heuristic_bindings: vec![],
-        })
-    }
-}
-
 impl SessionReader for ClaudeCodeTranscriptReader {
     /// One session per `sessionId`; `last_modified` is the latest mtime of its
-    /// files (ISO-8601 UTC). Gathering reuses the marker-mode record mapping,
+    /// files (ISO-8601 UTC). Gathering maps every record of its files,
     /// with the session as the only bound conversation.
     fn read_sessions(&self, options: &ReadSessionsOptions) -> Result<SessionsRead, ReadError> {
         let mut selected = enumerate_sessions(&self.root_dir)?;
@@ -132,7 +60,7 @@ impl SessionReader for ClaudeCodeTranscriptReader {
             reads.insert(session.info.conversation_id.clone(), gather?);
         }
         Ok(SessionsRead {
-            source: BundleSource::ClaudeCode,
+            source: Source::ClaudeCode,
             sessions: selected.into_iter().map(|s| s.info).collect(),
             reads,
         })
@@ -152,6 +80,11 @@ fn mtime_ms(file: &str) -> Result<f64, ReadError> {
 
 /// Group every transcript file by its session id, ordered by stamp then id.
 fn enumerate_sessions(root_dir: &str) -> Result<Vec<SessionFiles>, ReadError> {
+    if !Path::new(root_dir).is_dir() {
+        return Err(ReadError::Other(format!(
+            "Claude Code transcript root not found: {root_dir}"
+        )));
+    }
     let mut files_by_session: OrderedMap<String, Vec<String>> = OrderedMap::new();
     for file in list_jsonl_files(root_dir) {
         files_by_session
@@ -188,13 +121,7 @@ fn gather_session(session: &SessionFiles, root_dir: &str) -> Result<SessionGathe
         let (records, file_skipped) = read_jsonl(file)?;
         skipped.extend(file_skipped);
         for record in &records {
-            drafts.extend(drafts_from_record(
-                record,
-                &bound,
-                &HashSet::new(),
-                root_dir,
-                &mut skipped,
-            ));
+            drafts.extend(drafts_from_record(record, &bound, root_dir, &mut skipped));
         }
     }
     Ok(SessionGather {
@@ -261,78 +188,13 @@ fn read_jsonl(file: &str) -> Result<(Vec<JsonlRecord>, Vec<SkippedRow>), ReadErr
     Ok((records, skipped))
 }
 
-fn find_marker_hits(records: &[JsonlRecord], capture_id: &str, split_sessions: &HashSet<String>) -> Vec<MarkerHit> {
-    let mut hits = Vec::new();
-    for record in records {
-        let conversation_id = conversation_id(record, split_sessions);
-        let Some(start_ts) = record.value.get_str("timestamp") else {
-            continue;
-        };
-        for candidate in marker_candidate_texts(&record.value) {
-            let Some(parsed) = parse_marker(candidate) else {
-                continue;
-            };
-            if parsed.capture_id != capture_id {
-                continue;
-            }
-            hits.push(MarkerHit {
-                conversation_id: conversation_id.clone(),
-                label: parsed.label,
-                start_ts: start_ts.to_string(),
-            });
-        }
-    }
-    stable_sort_by(&mut hits, |a, b| js_cmp(&a.start_ts, &b.start_ts));
-    hits
-}
-
-fn multi_label_sessions(hits: &[MarkerHit]) -> HashSet<String> {
-    let mut labels_by_session: HashMap<&str, HashSet<&str>> = HashMap::new();
-    for hit in hits {
-        labels_by_session
-            .entry(&hit.conversation_id)
-            .or_default()
-            .insert(&hit.label);
-    }
-    labels_by_session
-        .into_iter()
-        .filter(|(_, labels)| labels.len() > 1)
-        .map(|(s, _)| s.to_string())
-        .collect()
-}
-
-fn bind_labels(hits: &[MarkerHit], skipped: &mut Vec<SkippedRow>) -> OrderedMap<String, Label> {
-    let mut label_by_cid: OrderedMap<String, Label> = OrderedMap::new();
-    let mut seen: HashSet<String> = HashSet::new();
-    for hit in hits {
-        if let Some(previous) = label_by_cid.get(&hit.conversation_id) {
-            if previous != &hit.label {
-                skipped.push(SkippedRow::new(
-                    "claude_code_transcripts",
-                    "same session has markers for multiple labels",
-                    format!("{}: {} then {}", hit.conversation_id, previous, hit.label),
-                ));
-                label_by_cid.remove(&hit.conversation_id);
-                seen.insert(hit.conversation_id.clone());
-            }
-            continue;
-        }
-        if seen.contains(&hit.conversation_id) {
-            continue;
-        }
-        label_by_cid.insert(hit.conversation_id.clone(), hit.label.clone());
-    }
-    label_by_cid
-}
-
 fn drafts_from_record(
     record: &JsonlRecord,
     bound: &HashSet<String>,
-    split_sessions: &HashSet<String>,
     root_dir: &str,
     skipped: &mut Vec<SkippedRow>,
 ) -> Vec<EventDraft> {
-    let conversation_id = conversation_id(record, split_sessions);
+    let conversation_id = conversation_id(record);
     if !bound.contains(&conversation_id) {
         return vec![];
     }
@@ -482,28 +344,6 @@ fn assistant_drafts(c: &DraftContext<'_>, message: &Object) -> Vec<EventDraft> {
         .collect()
 }
 
-fn marker_candidate_texts(value: &Object) -> Vec<&str> {
-    if value.get_str("type") != Some("assistant") {
-        return vec![];
-    }
-    let Some(Value::Object(message)) = value.get("message") else {
-        return vec![];
-    };
-    let Some(Value::Array(blocks)) = message.get("content") else {
-        return vec![];
-    };
-    blocks
-        .iter()
-        .filter_map(|block| {
-            let block = block.as_object()?;
-            if block.get_str("type") != Some("tool_use") || block.get_str("name") != Some("Bash") {
-                return None;
-            }
-            block.get("input")?.as_object()?.get_str("command")
-        })
-        .collect()
-}
-
 fn tool_call_content(tool: Option<&str>, input: &Object) -> String {
     match input.get_str("command") {
         Some(command) if tool == Some("Bash") => command.to_string(),
@@ -529,61 +369,11 @@ fn content_text(value: Option<&Value>) -> String {
     }
 }
 
-/// What pass 1 keeps of one transcript file.
-struct FileScan {
-    skipped: Vec<SkippedRow>,
-    marker_records: Vec<JsonlRecord>,
-    keys: HashSet<(String, Option<String>)>,
-}
-
-fn scan_file(file: &str, capture_id: &str) -> Result<FileScan, ReadError> {
-    let (records, skipped) = read_jsonl(file)?;
-    if records.len() > crate::js::MAX_SPREAD_ARGUMENTS {
-        return Err(ReadError::Other("Maximum call stack size exceeded".to_string()));
-    }
-    let mut keys = HashSet::new();
-    let mut marker_records = Vec::new();
-    for record in records {
-        keys.insert(conversation_key(&record));
-        let is_marker = marker_candidate_texts(&record.value)
-            .iter()
-            .any(|c| parse_marker(c).is_some_and(|m| m.capture_id == capture_id));
-        if is_marker {
-            marker_records.push(record);
-        }
-    }
-    Ok(FileScan {
-        skipped,
-        marker_records,
-        keys,
-    })
-}
-
-/// The (sessionId, agentId) a record's conversation id derives from.
-fn conversation_key(record: &JsonlRecord) -> (String, Option<String>) {
-    let session_id = record
+/// A subagent's records carry its parent's `sessionId`: they join that session.
+fn conversation_id(record: &JsonlRecord) -> String {
+    record
         .value
         .get_str("sessionId")
         .map(str::to_string)
-        .unwrap_or_else(|| path::basename_without(&record.file_path, ".jsonl").to_string());
-    (session_id, record.value.get_str("agentId").map(str::to_string))
-}
-
-fn key_conversation_id(session_id: &str, agent_id: Option<&str>, split_sessions: &HashSet<String>) -> String {
-    match agent_id {
-        Some(agent_id) if split_sessions.contains(session_id) => format!("{session_id}/agent-{agent_id}"),
-        _ => session_id.to_string(),
-    }
-}
-
-fn conversation_id(record: &JsonlRecord, split_sessions: &HashSet<String>) -> String {
-    let session_id = record
-        .value
-        .get_str("sessionId")
-        .map(str::to_string)
-        .unwrap_or_else(|| path::basename_without(&record.file_path, ".jsonl").to_string());
-    match record.value.get_str("agentId") {
-        Some(agent_id) if split_sessions.contains(&session_id) => format!("{session_id}/agent-{agent_id}"),
-        _ => session_id,
-    }
+        .unwrap_or_else(|| path::basename_without(&record.file_path, ".jsonl").to_string())
 }

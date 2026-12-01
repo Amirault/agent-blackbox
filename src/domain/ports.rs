@@ -1,9 +1,6 @@
 //! Ports: what the use cases need from a source.
 
-use super::models::{
-    BundleSource, CaptureBundle, EventDraft, EventRecord, Label, SeedMatch, SessionFile, SessionHeader, SessionInfo,
-    SkippedRow, js_display,
-};
+use super::models::{EventDraft, EventRecord, SessionFile, SessionHeader, SessionInfo, SkippedRow, Source, js_display};
 use super::ordered_map::OrderedMap;
 use super::source_errors::ReadError;
 use super::stamps::{parse_since_utc, parse_until_utc};
@@ -28,7 +25,7 @@ pub struct StoredSessions {
 
 impl StoredSessionEntry {
     /// The conflict of a run about to write a conversation stored by another source.
-    pub fn source_mismatch(&self, source: BundleSource) -> String {
+    pub fn source_mismatch(&self, source: Source) -> String {
         format!(
             "session file source mismatch: file \"{}\" has source \"{}\", run requested \"{}\" — refusing to merge across sources",
             self.path,
@@ -42,45 +39,11 @@ impl StoredSessionEntry {
 pub trait SessionStore {
     /// Every stored session header; corrupt or duplicate files fail the run
     /// unless `no_merge`, where they become warnings.
-    fn scan(&self, source: BundleSource, no_merge: bool) -> Result<StoredSessions, String>;
+    fn scan(&self, source: Source, no_merge: bool) -> Result<StoredSessions, String>;
     /// One stored session with its events, for the decay-safe merge.
     fn load(&self, entry: &StoredSessionEntry) -> Result<SessionFile, String>;
     /// Write one session atomically; returns where it was stored.
     fn write(&self, header: &SessionHeader, events: &[EventRecord]) -> Result<String, String>;
-}
-
-/// Store port: where marker mode keeps one bundle per capture id.
-pub trait BundleStore {
-    /// Where the bundle of `capture_id` is (or would be) stored.
-    fn location(&self, capture_id: &str) -> String;
-    fn exists(&self, capture_id: &str) -> bool;
-    /// The stored bundle; `Ok(None)` when there is none, `Err` when it is corrupt.
-    fn load(&self, capture_id: &str) -> Result<Option<CaptureBundle>, String>;
-    /// Write the bundle atomically; returns where it was stored.
-    fn write(&self, bundle: &CaptureBundle) -> Result<String, String>;
-}
-
-/// What a [`ConversationReader`] returns for one capture id.
-///
-/// `label_by_cid` is the source-agnostic binding (conversation -> its label);
-/// the use case classifies, time-orders, and tallies labels from it. The
-/// `unbindable`/`collisions` anomaly fields are marker-specific (Warp); other
-/// sources return empty lists.
-#[derive(Clone, Debug)]
-pub struct CaptureRead {
-    pub source: BundleSource,
-    pub label_by_cid: OrderedMap<String, Label>,
-    pub drafts: Vec<EventDraft>,
-    pub skipped: Vec<SkippedRow>,
-    pub unbindable: Vec<SeedMatch>,
-    pub collisions: Vec<SeedMatch>,
-    /// Seeds bound via the ai_queries temporal-proximity fallback.
-    pub heuristic_bindings: Vec<SeedMatch>,
-}
-
-/// Reader port: resolves one capture id's conversations and their events.
-pub trait ConversationReader {
-    fn read_capture(&self, capture_id: &str) -> Result<CaptureRead, ReadError>;
 }
 
 /// Options for [`SessionReader::read_sessions`].
@@ -141,20 +104,16 @@ pub struct SessionGather {
 /// What [`SessionReader::read_sessions`] returns for the whole run.
 #[derive(Clone, Debug)]
 pub struct SessionsRead {
-    pub source: BundleSource,
+    pub source: Source,
     /// Sessions enumerated in this run, after the since/conversation filters.
     pub sessions: Vec<SessionInfo>,
     /// Gathered events per conversation — only conversations that changed (or new).
     pub reads: OrderedMap<String, SessionGather>,
 }
 
-/// Reader port for the non-marker session mode (`--sessions`): enumerates
+/// Source port: enumerates
 /// every conversation in the source and gathers events for the ones that
 /// changed, inside one source snapshot.
 pub trait SessionReader {
     fn read_sessions(&self, options: &ReadSessionsOptions) -> Result<SessionsRead, ReadError>;
 }
-
-/// Every source implements both reader ports.
-pub trait Reader: ConversationReader + SessionReader {}
-impl<T: ConversationReader + SessionReader> Reader for T {}

@@ -5,7 +5,7 @@
 //! behaviour: the snapshot file is gone once `with_snapshot` returns.
 
 use super::fixtures::TempDir;
-use super::fixtures::fixture_db::{MarkerSeed, create_fixture, seed_marker};
+use super::fixtures::fixture_db::create_fixture;
 use crate::adapters::warp_conversation_reader::ConversationSource;
 use crate::adapters::warp_sqlite_adapter::WarpSqliteAdapter;
 use crate::domain::source_errors::ReadError;
@@ -15,16 +15,14 @@ fn hash_file(path: &str) -> Option<Vec<u8>> {
     std::fs::read(path).ok()
 }
 
-fn seed_smoke_marker(db: &rusqlite::Connection) {
-    seed_marker(
-        db,
-        MarkerSeed {
-            capture_id: "smoke",
-            label: "specify",
-            conversation_id: "c-seed",
-            start_ts: "2026-06-30 19:34:14.579587",
-        },
-    );
+const SMOKE_COMMAND: &str = "npm run smoke";
+
+fn seed_smoke_command(db: &rusqlite::Connection) {
+    db.execute(
+        "INSERT INTO commands (command, start_ts, is_agent_executed) VALUES (?, ?, 1)",
+        rusqlite::params![SMOKE_COMMAND, "2026-06-30 19:34:14.579587"],
+    )
+    .expect("insert command");
 }
 
 #[test]
@@ -33,7 +31,7 @@ fn wal_snapshot_includes_committed_rows_and_never_modifies_live_files() {
     let tmp = TempDir::new("wa-91-");
     let live_path = tmp.join("live.db");
     let writer = create_fixture(&live_path, true);
-    seed_smoke_marker(&writer);
+    seed_smoke_command(&writer);
     let wal_path = format!("{live_path}-wal");
     let before_db = hash_file(&live_path);
     let before_wal = hash_file(&wal_path);
@@ -53,7 +51,7 @@ fn wal_snapshot_includes_committed_rows_and_never_modifies_live_files() {
         .expect("snapshot");
 
     // Then
-    assert!(rows.contains(&": CAPTURE_MARKER v=1 id=smoke label=specify".to_string()));
+    assert!(rows.contains(&SMOKE_COMMAND.to_string()));
     assert_eq!(hash_file(&live_path), before_db);
     assert_eq!(hash_file(&wal_path), before_wal);
     // And — the ephemeral snapshot is removed once the run finishes
@@ -85,7 +83,7 @@ fn snapshot_is_read_only_and_any_write_attempt_fails() {
     let tmp = TempDir::new("wa-91-");
     let live_path = tmp.join("live.db");
     let writer = create_fixture(&live_path, false);
-    seed_smoke_marker(&writer);
+    seed_smoke_command(&writer);
     let adapter = WarpSqliteAdapter::new(Some(live_path));
 
     // When

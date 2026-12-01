@@ -245,7 +245,7 @@ fn listing_2350_observations_follows_the_cursor_over_3_pages_in_order() {
 }
 
 #[test]
-fn listing_queries_the_v2_endpoint_authenticated_with_marker_mode_fields_page_size_and_cutoff() {
+fn listing_queries_the_v2_endpoint_authenticated_with_content_fields_page_size_and_cutoff() {
     // Given
     let home = TempDir::new("lf-client-");
     let server = start_fake_langfuse(FakeServerOptions::default());

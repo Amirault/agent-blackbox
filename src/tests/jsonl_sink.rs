@@ -2,29 +2,16 @@
 
 use super::fixtures::TempDir;
 use crate::adapters::jsonl_sink::JsonlSink;
-use crate::domain::models::{CaptureBundle, EventRecord};
-use crate::js::{Object, Value, json, path};
+use crate::domain::models::{EventRecord, SessionHeader, Source};
+use crate::js::{Object, json, path};
 
-fn header(capture_id: &str) -> Object {
-    let mut per_label = Object::new();
-    per_label.insert("specify", 1.0);
-    per_label.insert("implement", 1.0);
-    per_label.insert("review", 1.0);
-    let mut header = Object::new();
-    header.insert("type", "bundle_header");
-    header.insert("capture_id", capture_id);
-    header.insert(
-        "labels",
-        vec![Value::from("specify"), Value::from("implement"), Value::from("review")],
-    );
-    header.insert("conversations_per_label", per_label);
-    header.insert(
-        "conversation_ids",
-        vec![Value::from("c1"), Value::from("c2"), Value::from("c3")],
-    );
-    header.insert("extracted_at", "2026-06-30T12:00:00.000Z");
-    header.insert("source", "warp");
-    header
+fn header(conversation_id: &str) -> SessionHeader {
+    SessionHeader::fresh(
+        conversation_id,
+        Source::Warp,
+        Some("2026-06-30 10:30:00.000000"),
+        "2026-06-30T12:00:00.000Z",
+    )
 }
 
 fn event(seq: usize, content: &str) -> EventRecord {
@@ -32,8 +19,6 @@ fn event(seq: usize, content: &str) -> EventRecord {
     meta.insert("field_path", "1");
     meta.insert("note", "has \"quotes\" and \n newline");
     let mut event = Object::new();
-    event.insert("capture_id", "add-feature-x");
-    event.insert("label", "specify");
     event.insert("conversation_id", "c1");
     event.insert("seq", seq);
     event.insert("ts", format!("2026-06-30 10:0{seq}:00.000000"));
@@ -56,15 +41,12 @@ fn values_with_newlines_and_quotes_write_valid_lines_that_round_trip() {
         event(2, "plain content"),
         event(3, "multi\nline\ncontent"),
     ];
-    let bundle = CaptureBundle {
-        header: header("add-feature-x"),
-        events: events.clone(),
-    };
+    let header = header("c1");
 
     // When
     let sink = JsonlSink::new(&out_dir);
-    let out_path = sink.write(&bundle).expect("write");
-    assert_eq!(out_path, path::join(&[&out_dir, "add-feature-x.jsonl"]));
+    let out_path = sink.write_session(&header, &events).expect("write");
+    assert_eq!(out_path, path::join(&[&out_dir, "sessions", "c1.jsonl"]));
 
     // Then — read back the raw file and split into physical lines
     let raw = std::fs::read_to_string(&out_path).expect("read");
@@ -79,9 +61,9 @@ fn values_with_newlines_and_quotes_write_valid_lines_that_round_trip() {
         .map(|l| json::parse(l).expect("valid JSON").as_object().expect("object").clone())
         .collect();
 
-    // line 1 is the bundle_header
-    assert_eq!(parsed[0].get_str("type"), Some("bundle_header"));
-    assert_eq!(parsed[0].get_str("capture_id"), Some("add-feature-x"));
+    // line 1 is the session_header
+    assert_eq!(parsed[0].get_str("type"), Some("session_header"));
+    assert_eq!(parsed[0].get_str("conversation_id"), Some("c1"));
 
     // exactly 1 header + N event lines
     assert_eq!(json_lines.len(), 1 + events.len());
@@ -92,11 +74,8 @@ fn values_with_newlines_and_quotes_write_valid_lines_that_round_trip() {
     }
 
     // round-trip: header + events reconstructed
-    let round_tripped = CaptureBundle {
-        header: parsed[0].clone(),
-        events: parsed[1..].to_vec(),
-    };
-    assert_eq!(round_tripped, bundle);
+    assert_eq!(parsed[0], header.raw);
+    assert_eq!(parsed[1..].to_vec(), events);
 }
 
 #[test]
@@ -104,19 +83,17 @@ fn atomic_write_leaves_no_temp_file_in_the_output_directory() {
     // Given
     let tmp = TempDir::new("wa-99-");
     let out_dir = tmp.join("out");
-    let bundle = CaptureBundle {
-        header: header("add-feature-x"),
-        events: vec![event(1, "plain")],
-    };
 
     // When
-    JsonlSink::new(&out_dir).write(&bundle).expect("write");
+    JsonlSink::new(&out_dir)
+        .write_session(&header("c1"), &[event(1, "plain")])
+        .expect("write");
 
     // Then — only the target .jsonl exists; no leftover .tmp staging files
-    let files: Vec<String> = std::fs::read_dir(&out_dir)
+    let files: Vec<String> = std::fs::read_dir(path::join(&[&out_dir, "sessions"]))
         .expect("read dir")
         .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
         .collect();
-    assert_eq!(files, vec!["add-feature-x.jsonl".to_string()]);
+    assert_eq!(files, vec!["c1.jsonl".to_string()]);
     assert!(files.iter().all(|f| !f.ends_with(".tmp")));
 }

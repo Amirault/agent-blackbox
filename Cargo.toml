@@ -1,8 +1,8 @@
 [package]
 name = "agent-blackbox"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
-description = "The black box of your coding agents: export every Claude Code, Hermes, Warp, oz or Langfuse conversation as one chronological JSONL, tagged with a shareable CAPTURE_MARKER no-op or by time."
+description = "The black box of your coding agents: export every Claude Code, Hermes, Warp, oz or Langfuse conversation as one chronological JSONL, narrowed by time range or text."
 license = "MIT"
 authors = ["Tony Amirault"]
 repository = "https://github.com/Amirault/agent-blackbox"

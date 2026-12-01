@@ -5,7 +5,7 @@
 use super::fixtures::TempDir;
 use crate::adapters::claude_code_transcript_reader::ClaudeCodeTranscriptReader;
 use crate::adapters::jsonl_session_store::JsonlSessionStore;
-use crate::domain::models::{BundleSource, SessionHeader, SessionInfo};
+use crate::domain::models::{SessionHeader, SessionInfo, Source};
 use crate::domain::ordered_map::OrderedMap;
 use crate::domain::ports::{ReadSessionsOptions, SessionReader};
 use crate::js::{Object, Value, date, json};
@@ -112,7 +112,7 @@ fn info(conversation_id: &str, last_modified: &str) -> SessionInfo {
 
 fn session_options() -> ExtractSessionsOptions {
     ExtractSessionsOptions {
-        source: BundleSource::ClaudeCode,
+        source: Source::ClaudeCode,
         since: Some("2026-10-01".to_string()),
         until: None,
         grep: None,
@@ -133,7 +133,7 @@ fn subagent_parent_and_plain_session_enumerate_one_session_per_session_id_with_l
         .expect("read sessions");
 
     // Then
-    assert_eq!(read.source, BundleSource::ClaudeCode);
+    assert_eq!(read.source, Source::ClaudeCode);
     assert_eq!(
         read.sessions,
         vec![
@@ -263,7 +263,7 @@ fn conversation_filter_enumerates_and_gathers_exactly_that_session_even_when_unc
         "old-0412".to_string(),
         SessionHeader::fresh(
             "old-0412",
-            BundleSource::ClaudeCode,
+            Source::ClaudeCode,
             Some("2026-09-28T16:00:00.000Z"),
             "2026-10-01T00:00:00.000Z",
         ),
@@ -321,4 +321,23 @@ fn until_enumerates_only_sessions_last_active_on_or_before_that_day() {
     // Then
     let enumerated: Vec<&str> = read.sessions.iter().map(|s| s.conversation_id.as_str()).collect();
     assert_eq!(enumerated, vec!["old-0412", "edge"]); // the whole until day, inclusive
+}
+
+#[test]
+fn missing_transcript_root_fails_naming_the_directory() {
+    // Given
+    let Env { _tmp, claude_root, .. } = env();
+    let missing = format!("{claude_root}/does-not-exist");
+    let reader = ClaudeCodeTranscriptReader::new(Some(missing.clone()));
+
+    // When
+    let error = reader
+        .read_sessions(&ReadSessionsOptions::default())
+        .expect_err("a missing root must fail");
+
+    // Then
+    assert_eq!(
+        error.message(),
+        format!("Claude Code transcript root not found: {missing}")
+    );
 }

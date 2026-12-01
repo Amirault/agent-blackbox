@@ -236,42 +236,42 @@ fn same_field_path_with_growing_values_merges_onto_final_value_with_merged_count
 }
 
 #[test]
-fn marker_text_streamed_across_call_and_result_deltas_survives_on_exactly_one_event_each() {
-    // Given — marker text spread across tool_call (command) and tool_call_result (output + command echo)
-    let marker = "CAPTURE_MARKER v=1 id=demo label=specify";
-    let echo = format!("echo '{marker}'");
+fn command_text_streamed_across_call_and_result_deltas_survives_on_exactly_one_event_each() {
+    // Given — command text spread across tool_call (command) and tool_call_result (output + command echo)
+    let text = "npm test --filter greeting";
+    let echo = format!("echo '{text}'");
     let blob = [
-        tool_call_delta("tc-marker", None),
-        tool_call_delta("tc-marker", Some(run_shell_command_command(&echo))),
-        tool_call_result_delta("tc-marker", None),
-        tool_call_result_delta("tc-marker", Some(run_shell_command_result_output(marker))),
-        tool_call_result_delta("tc-marker", Some(run_shell_command_result_command(&echo))),
+        tool_call_delta("tc-command", None),
+        tool_call_delta("tc-command", Some(run_shell_command_command(&echo))),
+        tool_call_result_delta("tc-command", None),
+        tool_call_result_delta("tc-command", Some(run_shell_command_result_output(text))),
+        tool_call_result_delta("tc-command", Some(run_shell_command_result_command(&echo))),
     ]
     .concat();
     let before = named(&blob);
-    let before_marker_nodes = before.iter().filter(|n| n.node.value.contains(marker)).count();
-    // Sanity: pre-collapse, the marker text is indeed spread across multiple leaf nodes
-    assert!(before_marker_nodes > 1);
+    let before_text_nodes = before.iter().filter(|n| n.node.value.contains(text)).count();
+    // Sanity: pre-collapse, the text is indeed spread across multiple leaf nodes
+    assert!(before_text_nodes > 1);
 
     // When
     let out = collapse_deltas(&before);
 
-    // Then — exactly one tool_call and one tool_call_result event, each carrying the marker once
+    // Then — exactly one tool_call and one tool_call_result event, each carrying the text once
     let tool_calls = of_kind(&out, "tool_call");
     let tool_call_results = of_kind(&out, "tool_call_result");
     assert_eq!(tool_calls.len(), 1);
     assert_eq!(tool_call_results.len(), 1);
 
-    let contains_marker = |fields: &Option<Object>| {
+    let contains_text = |fields: &Option<Object>| {
         fields.as_ref().is_some_and(|f| {
             f.iter().any(|(_, v)| match v {
-                Value::Array(items) => items.iter().any(|s| s.as_str().is_some_and(|s| s.contains(marker))),
-                other => other.as_str().is_some_and(|s| s.contains(marker)),
+                Value::Array(items) => items.iter().any(|s| s.as_str().is_some_and(|s| s.contains(text))),
+                other => other.as_str().is_some_and(|s| s.contains(text)),
             })
         })
     };
-    assert!(contains_marker(&tool_calls[0].fields));
-    assert!(contains_marker(&tool_call_results[0].fields));
+    assert!(contains_text(&tool_calls[0].fields));
+    assert!(contains_text(&tool_call_results[0].fields));
 }
 
 #[test]

@@ -23,10 +23,6 @@ pub fn any_observation() -> Object {
     o
 }
 
-pub fn marker_command(capture_id: &str, label: &str) -> String {
-    format!(": CAPTURE_MARKER v=1 id={capture_id} label={label}")
-}
-
 /// Apply `overrides` (`{...base, ...overrides}`).
 pub fn with(mut base: Object, overrides: &[(&str, Value)]) -> Object {
     for (k, v) in overrides {

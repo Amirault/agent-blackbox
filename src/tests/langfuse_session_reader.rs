@@ -8,7 +8,7 @@ use super::fixtures::TempDir;
 use super::fixtures::langfuse_observations::{generation, terminal_call, trace_root};
 use crate::adapters::langfuse_conversation_reader::LangfuseConversationReader;
 use crate::adapters::langfuse_observation_lister::{LangfuseObservation, LangfuseObservationLister, ObservationQuery};
-use crate::domain::models::{BundleSource, EventDraft, SessionHeader, SessionInfo, WrittenSession};
+use crate::domain::models::{EventDraft, SessionHeader, SessionInfo, Source, WrittenSession};
 use crate::domain::ordered_map::OrderedMap;
 use crate::domain::ports::{ReadSessionsOptions, SessionReader};
 use crate::domain::source_errors::ReadError;
@@ -161,7 +161,7 @@ fn example_four_sessions() -> Vec<LangfuseObservation> {
 fn stored_header(conversation_id: &str, last_modified: Option<&str>) -> SessionHeader {
     SessionHeader::fresh(
         conversation_id,
-        BundleSource::Langfuse,
+        Source::Langfuse,
         last_modified,
         "2026-10-18T00:00:00.000Z",
     )
@@ -228,7 +228,7 @@ fn since_enumerates_only_the_recent_session_with_its_traces_grouped_under_the_ro
         .expect("read sessions");
 
     // Then
-    assert_eq!(result.source, BundleSource::Langfuse);
+    assert_eq!(result.source, Source::Langfuse);
     assert_eq!(
         result.sessions,
         vec![info("hermes-0419", Some("2026-10-17T14:02:11.000Z"))]
@@ -478,7 +478,7 @@ fn since_with_a_session_less_trace_wholly_in_the_window_makes_no_lookup() {
 }
 
 #[test]
-fn child_tool_call_maps_as_in_marker_mode_with_the_agent_of_the_trace_metadata() {
+fn child_tool_call_maps_with_the_agent_of_the_trace_metadata() {
     // Given
     let mut metadata = Object::new();
     metadata.insert("agent", "hermes");
@@ -560,7 +560,7 @@ fn extract_sessions_rerun_reports_the_exported_session_unchanged_without_fetchin
             &reader,
             &JsonlSessionStore::new(&out_dir.path()),
             ExtractSessionsOptions {
-                source: BundleSource::Langfuse,
+                source: Source::Langfuse,
                 since: Some("2026-10-01".to_string()),
                 until: None,
                 grep: None,
@@ -629,7 +629,7 @@ fn header_of_session_run_by(user: &str) -> Object {
         &reader,
         &JsonlSessionStore::new(&out_dir.path()),
         ExtractSessionsOptions {
-            source: BundleSource::Langfuse,
+            source: Source::Langfuse,
             since: None,
             until: None,
             grep: None,

@@ -1,6 +1,6 @@
 //! Port of `mergeEventLists.test.ts`.
 
-use crate::domain::merge_bundle::merge_event_lists;
+use crate::domain::merge_events::merge_event_lists;
 use crate::domain::models::EventRecord;
 use crate::js::{Object, Value};
 
@@ -12,7 +12,7 @@ fn meta(entries: &[(&str, Value)]) -> Object {
     object
 }
 
-/// A label-free session event (`kind`/`role` default to a user query).
+/// A session event (`kind`/`role` default to a user query).
 fn session_event_with(ts: &str, content: &str, meta: Object, kind: &str, role: &str) -> EventRecord {
     let mut event = Object::new();
     event.insert("conversation_id", "c1");
@@ -48,10 +48,10 @@ fn seqs(events: &[EventRecord]) -> Vec<f64> {
         .collect()
 }
 
-// --- §9.20 mergeEventLists — decay-safe merge over label-free session events ---
+// --- §9.20 mergeEventLists — decay-safe merge over session events ---
 
 #[test]
-fn identical_stored_and_fresh_events_dedup_into_one_without_label() {
+fn identical_stored_and_fresh_events_dedup_into_one() {
     // Given
     let m = || meta(&[("cwd", Value::from("/repo")), ("model", Value::from("m"))]);
     let stored = vec![session_event("2026-06-30 10:10:00.000000", "continue", m())];
@@ -63,7 +63,6 @@ fn identical_stored_and_fresh_events_dedup_into_one_without_label() {
     // Then
     assert_eq!(merged.len(), 1);
     assert_eq!(merged[0].get_str("content"), Some("continue"));
-    assert!(!merged[0].contains_key("label")); // session events stay label-free
 }
 
 #[test]
