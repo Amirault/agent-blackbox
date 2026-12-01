@@ -1,9 +1,53 @@
 //! Ports: what the use cases need from a source.
 
-use super::models::{BundleSource, EventDraft, Label, SeedMatch, SessionHeader, SessionInfo, SkippedRow};
+use super::models::{
+    BundleSource, EventDraft, EventRecord, Label, SeedMatch, SessionFile, SessionHeader, SessionInfo, SkippedRow,
+    js_display,
+};
 use super::ordered_map::OrderedMap;
 use super::source_errors::ReadError;
 use super::stamps::{parse_since_utc, parse_until_utc};
+
+/// One stored session file found by a [`SessionStore`] scan.
+#[derive(Clone, Debug)]
+pub struct StoredSessionEntry {
+    /// File basename without the `.jsonl` extension.
+    pub file_name: String,
+    /// Where the session is stored.
+    pub path: String,
+    pub header: SessionHeader,
+}
+
+/// What a [`SessionStore`] scan found for one run.
+#[derive(Default)]
+pub struct StoredSessions {
+    pub by_cid: OrderedMap<String, StoredSessionEntry>,
+    pub other_sources: OrderedMap<String, StoredSessionEntry>,
+    pub warnings: Vec<String>,
+}
+
+impl StoredSessionEntry {
+    /// The conflict of a run about to write a conversation stored by another source.
+    pub fn source_mismatch(&self, source: BundleSource) -> String {
+        format!(
+            "session file source mismatch: file \"{}\" has source \"{}\", run requested \"{}\" — refusing to merge across sources",
+            self.path,
+            js_display(Some(&self.header.source)),
+            source.as_str()
+        )
+    }
+}
+
+/// Store port: where session mode keeps one file per conversation.
+pub trait SessionStore {
+    /// Every stored session header; corrupt or duplicate files fail the run
+    /// unless `no_merge`, where they become warnings.
+    fn scan(&self, source: BundleSource, no_merge: bool) -> Result<StoredSessions, String>;
+    /// One stored session with its events, for the decay-safe merge.
+    fn load(&self, entry: &StoredSessionEntry) -> Result<SessionFile, String>;
+    /// Write one session atomically; returns where it was stored.
+    fn write(&self, header: &SessionHeader, events: &[EventRecord]) -> Result<String, String>;
+}
 
 /// What a [`ConversationReader`] returns for one capture id.
 ///

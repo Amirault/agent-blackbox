@@ -597,7 +597,7 @@ src/
     warp_sqlite_adapter.rs         — live DB discovery + VACUUM INTO snapshot
     sqlite_readable_db.rs          — read-only SQLite access (rusqlite, SQLite bundled)
     jsonl_sink.rs                  — bundles and session files → strict JSONL (atomic writes)
-    jsonl_bundle_reader.rs, jsonl_session_reader.rs — stored bundles / session files, guarded
+    jsonl_bundle_reader.rs, jsonl_session_store.rs — stored bundles / session files, guarded
     protobuf_walk.rs               — schema-less protobuf wire walker
     compact.rs                     — noise-reduction pass over walked nodes
     schema_overlay.rs              — schema-aware name overlay (message_kind/tool)

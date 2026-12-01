@@ -8,7 +8,7 @@ pub mod compact;
 pub mod envelope_dedupe;
 pub mod hermes_conversation_reader;
 pub mod jsonl_bundle_reader;
-pub mod jsonl_session_reader;
+pub mod jsonl_session_store;
 pub mod jsonl_sink;
 pub mod langfuse_conversation_reader;
 pub mod langfuse_observation_client;

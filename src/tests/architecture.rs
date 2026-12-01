@@ -50,3 +50,19 @@ fn domain_depends_on_no_outer_layer_and_no_io_crate() {
     // Then
     assert!(found.is_empty(), "{found:#?}");
 }
+
+#[test]
+fn use_cases_reach_sources_and_stores_only_through_ports() {
+    // Given
+    let forbidden: Vec<&str> = ["crate::adapters", "crate::cli", "crate::format_run_report", "std::fs"]
+        .iter()
+        .chain(IO_CRATES.iter())
+        .copied()
+        .collect();
+
+    // When
+    let found = violations("usecases", &forbidden);
+
+    // Then
+    assert!(found.is_empty(), "{found:#?}");
+}
