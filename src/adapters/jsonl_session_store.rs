@@ -3,7 +3,7 @@
 use std::fs;
 use std::io::Read;
 
-use super::jsonl_bundle_reader::{content_lines, node_io_message, read_text};
+use super::jsonl_bundle_store::{content_lines, node_io_message, read_text};
 use super::jsonl_sink::JsonlSink;
 use super::session_file_name::session_file_name;
 use crate::domain::models::{BundleSource, EventRecord, SessionFile, SessionHeader};

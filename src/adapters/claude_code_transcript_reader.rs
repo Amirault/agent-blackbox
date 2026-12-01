@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 
-use super::jsonl_bundle_reader::read_text;
+use super::jsonl_bundle_store::read_text;
 use super::parallel::parallel_map;
 use super::readers::marker_reader::parse_marker;
 use crate::domain::merge_bundle::stable_sort_by;
