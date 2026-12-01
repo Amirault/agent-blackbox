@@ -11,8 +11,8 @@
 //! path). On any disagreement the ORIGINAL numbered path is kept and
 //! `schema_mismatch` is set. The overlay never silently relabels.
 
-use super::proto_schema::{Kind, ROOT_TYPE, Schema, active_schema};
-use super::protobuf_walk::WalkNode;
+use crate::adapters::warp::proto_schema::{Kind, ROOT_TYPE, Schema, active_schema};
+use crate::adapters::warp::protobuf_walk::WalkNode;
 
 /// A walked node after the overlay.
 #[derive(Clone, Debug, PartialEq, Default)]

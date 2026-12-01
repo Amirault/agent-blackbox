@@ -6,8 +6,8 @@
 
 use super::fixtures::TempDir;
 use super::fixtures::fixture_db::create_fixture;
-use crate::adapters::warp_conversation_reader::ConversationSource;
-use crate::adapters::warp_sqlite_adapter::WarpSqliteAdapter;
+use crate::adapters::warp::conversation_reader::ConversationSource;
+use crate::adapters::warp::sqlite_snapshot::WarpSqliteAdapter;
 use crate::domain::source_errors::ReadError;
 
 /// A content fingerprint of `path` (the bytes themselves), or `None` when missing.

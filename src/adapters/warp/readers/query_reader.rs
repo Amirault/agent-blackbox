@@ -1,8 +1,8 @@
 //! `ai_queries` → user prompt events.
 
-use super::ReaderResult;
-use super::{cell_display, cell_to_value, in_list};
 use crate::adapters::sqlite_readable_db::ReadableDb;
+use crate::adapters::warp::readers::ReaderResult;
+use crate::adapters::warp::readers::{cell_display, cell_to_value, in_list};
 use crate::domain::models::{EventDraft, EventKind, Role, SkippedRow};
 use crate::domain::schemas::parse_query_input;
 use crate::domain::source_errors::ReadError;

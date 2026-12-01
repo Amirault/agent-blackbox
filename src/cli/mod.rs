@@ -2,19 +2,21 @@
 //! strict mode, whose error messages are part of the CLI output), source
 //! dispatch and the session export.
 
-use crate::adapters::claude_code_transcript_reader::ClaudeCodeTranscriptReader;
-use crate::adapters::hermes_conversation_reader::HermesConversationReader;
-use crate::adapters::jsonl_session_store::JsonlSessionStore;
-use crate::adapters::langfuse_conversation_reader::LangfuseConversationReader;
-use crate::adapters::langfuse_observation_client::LangfuseObservationClient;
-use crate::adapters::oz_conversation_reader::OzConversationReader;
-use crate::adapters::oz_run_store::OzRuns;
-use crate::adapters::warp_conversation_reader::WarpConversationReader;
-use crate::adapters::warp_sqlite_adapter::WarpSqliteAdapter;
+pub mod report;
+
+use crate::adapters::claude_code::transcript_reader::ClaudeCodeTranscriptReader;
+use crate::adapters::hermes::conversation_reader::HermesConversationReader;
+use crate::adapters::jsonl::session_store::JsonlSessionStore;
+use crate::adapters::langfuse::conversation_reader::LangfuseConversationReader;
+use crate::adapters::langfuse::observation_client::LangfuseObservationClient;
+use crate::adapters::oz::conversation_reader::OzConversationReader;
+use crate::adapters::oz::run_store::OzRuns;
+use crate::adapters::warp::conversation_reader::WarpConversationReader;
+use crate::adapters::warp::sqlite_snapshot::WarpSqliteAdapter;
+use crate::cli::report::{RunReport, format_session_report};
 use crate::domain::models::Source;
 use crate::domain::ports::SessionReader;
 use crate::domain::stamps::{parse_since_utc, parse_until_utc};
-use crate::format_run_report::{RunReport, format_session_report};
 use crate::js::date;
 use crate::usecases::extract_sessions::{ExtractSessionsOptions, extract_sessions};
 

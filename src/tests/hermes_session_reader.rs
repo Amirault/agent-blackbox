@@ -7,8 +7,8 @@ use super::hermes_fixture::{
     BRANCH_ID, CONTINUATION_ID, ROOT_ID, SessionRow, create_session_hermes_db, read_jsonl, seed_example3,
     seed_session_row, seed_user_message,
 };
-use crate::adapters::hermes_conversation_reader::HermesConversationReader;
-use crate::adapters::jsonl_session_store::JsonlSessionStore;
+use crate::adapters::hermes::conversation_reader::HermesConversationReader;
+use crate::adapters::jsonl::session_store::JsonlSessionStore;
 use crate::domain::models::{SessionHeader, SessionInfo, Source};
 use crate::domain::ordered_map::OrderedMap;
 use crate::domain::ports::{ReadSessionsOptions, SessionReader, SessionsRead};

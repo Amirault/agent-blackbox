@@ -5,7 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::langfuse_observation_lister::{LangfuseObservation, LangfuseObservationLister, ObservationQuery};
+use crate::adapters::langfuse::observation_lister::{LangfuseObservation, LangfuseObservationLister, ObservationQuery};
 use crate::domain::merge_events::stable_sort_by;
 use crate::domain::models::{EventDraft, EventKind, Role, SessionInfo, Source};
 use crate::domain::ordered_map::OrderedMap;

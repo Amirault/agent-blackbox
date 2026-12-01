@@ -1,7 +1,7 @@
 //! Run the session export into a directory and read the written files back.
 
-use crate::adapters::jsonl_session_store::JsonlSessionStore;
-use crate::adapters::session_file_name::session_file_name;
+use crate::adapters::jsonl::session_file_name::session_file_name;
+use crate::adapters::jsonl::session_store::JsonlSessionStore;
 use crate::domain::models::{SessionRunSummary, Source};
 use crate::domain::ports::SessionReader;
 use crate::js::{Object, json, path};

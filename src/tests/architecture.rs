@@ -3,12 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-const OUTER_LAYERS: [&str; 4] = [
-    "crate::adapters",
-    "crate::cli",
-    "crate::format_run_report",
-    "crate::usecases",
-];
+const OUTER_LAYERS: [&str; 4] = ["crate::adapters", "crate::cli", "crate::cli::report", "crate::usecases"];
 /// I/O crates and the wall clock: inner layers receive them as inputs.
 const IO_CRATES: [&str; 3] = ["rusqlite", "ureq", "now_ms"];
 
@@ -58,7 +53,7 @@ fn use_cases_reach_sources_stores_and_the_clock_only_through_their_inputs() {
     let forbidden: Vec<&str> = [
         "crate::adapters",
         "crate::cli",
-        "crate::format_run_report",
+        "crate::cli::report",
         "std::fs",
         "now_ms",
     ]

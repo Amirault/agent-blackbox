@@ -1,7 +1,7 @@
 //! §9.6 protobufWalk.
 
 use super::fixtures::protobuf::{encode_message, encode_string, encode_tag, encode_varint};
-use crate::adapters::protobuf_walk::walk_protobuf;
+use crate::adapters::warp::protobuf_walk::walk_protobuf;
 
 /// Standard base64 (with padding), as `Buffer.toString("base64")` writes it.
 fn to_base64(data: &[u8]) -> String {

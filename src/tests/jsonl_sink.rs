@@ -1,7 +1,7 @@
 //! Port of `jsonlSink.test.ts`.
 
 use super::fixtures::TempDir;
-use crate::adapters::jsonl_sink::JsonlSink;
+use crate::adapters::jsonl::sink::JsonlSink;
 use crate::domain::models::{EventRecord, SessionHeader, Source};
 use crate::js::{Object, json, path};
 

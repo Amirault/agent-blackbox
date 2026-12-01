@@ -6,7 +6,7 @@ use super::fixtures::fixture_db::{
     BlockSeed, QuerySeed, create_fixture, seed_block, seed_conversation, seed_query, seed_task,
 };
 use super::fixtures::protobuf::encode_string;
-use crate::adapters::warp_conversation_reader::WarpConversationReader;
+use crate::adapters::warp::conversation_reader::WarpConversationReader;
 use crate::domain::models::{EventKind, SessionHeader, Source};
 use crate::domain::ordered_map::OrderedMap;
 use crate::domain::ports::{ReadSessionsOptions, SessionReader, SessionsRead};

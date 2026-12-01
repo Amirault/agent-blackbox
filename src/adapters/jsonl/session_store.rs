@@ -3,9 +3,9 @@
 use std::fs;
 use std::io::Read;
 
-use super::jsonl_file::{content_lines, node_io_message, read_text};
-use super::jsonl_sink::JsonlSink;
-use super::session_file_name::session_file_name;
+use crate::adapters::jsonl::file::{content_lines, node_io_message, read_text};
+use crate::adapters::jsonl::session_file_name::session_file_name;
+use crate::adapters::jsonl::sink::JsonlSink;
 use crate::domain::models::{EventRecord, SessionFile, SessionHeader, Source};
 use crate::domain::ports::{SessionStore, StoredSessionEntry, StoredSessions};
 use crate::js::string::{js_cmp, js_trim};

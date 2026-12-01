@@ -12,10 +12,10 @@ use super::fixtures::fake_langfuse_server::{
     FakeServerOptions, RecordedRequest, TEST_PUBLIC_KEY, TEST_SECRET_KEY, start_fake_langfuse,
 };
 use super::fixtures::langfuse_observations::{any_observation, with};
-use crate::adapters::langfuse_observation_client::{
+use crate::adapters::langfuse::observation_client::{
     LangfuseCredentialOptions, LangfuseCredentials, LangfuseObservationClient, resolve_langfuse_credentials,
 };
-use crate::adapters::langfuse_observation_lister::{LangfuseObservationLister, ObservationQuery};
+use crate::adapters::langfuse::observation_lister::{LangfuseObservationLister, ObservationQuery};
 use crate::domain::source_errors::ReadError;
 use crate::js::{Value, path};
 

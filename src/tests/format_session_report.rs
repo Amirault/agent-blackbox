@@ -1,7 +1,7 @@
 //! Port of `formatSessionReport.test.ts` — §9.22 session-mode CLI report and exit codes.
 
+use crate::cli::report::format_session_report;
 use crate::domain::models::{SessionRunSummary, SkippedRow, WrittenSession};
-use crate::format_run_report::format_session_report;
 
 fn written(conversation_id: &str, path: &str, events: usize) -> WrittenSession {
     WrittenSession {

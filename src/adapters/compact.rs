@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use super::protobuf_walk::{WalkNode, looks_like_base64};
+use crate::adapters::warp::protobuf_walk::{WalkNode, looks_like_base64};
 use crate::js::string::{utf16_len, utf16_slice};
 
 /// Drop base64-looking strings shorter than this (they are usually real tokens).

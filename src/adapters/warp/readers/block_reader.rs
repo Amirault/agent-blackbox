@@ -1,9 +1,9 @@
 //! `blocks` → shell command events.
 
-use super::ReaderResult;
-use super::{cell_display, cell_to_value, in_list};
-use crate::adapters::ansi::strip_ansi;
 use crate::adapters::sqlite_readable_db::ReadableDb;
+use crate::adapters::warp::ansi::strip_ansi;
+use crate::adapters::warp::readers::ReaderResult;
+use crate::adapters::warp::readers::{cell_display, cell_to_value, in_list};
 use crate::domain::models::{EventDraft, EventKind, Role, SkippedRow};
 use crate::domain::schemas::parse_block_ai_metadata;
 use crate::domain::source_errors::ReadError;

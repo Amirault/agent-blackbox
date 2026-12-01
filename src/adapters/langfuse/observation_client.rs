@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::time::Duration;
 
-use super::langfuse_observation_lister::{LangfuseObservation, LangfuseObservationLister, ObservationQuery};
+use crate::adapters::langfuse::observation_lister::{LangfuseObservation, LangfuseObservationLister, ObservationQuery};
 use crate::domain::source_errors::ReadError;
 use crate::js::string::js_trim;
 use crate::js::{Value, json, path};

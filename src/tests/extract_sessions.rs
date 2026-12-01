@@ -1,6 +1,6 @@
 //! Port of `extractSessions.test.ts`.
 
-use crate::adapters::jsonl_session_store::JsonlSessionStore;
+use crate::adapters::jsonl::session_store::JsonlSessionStore;
 use std::collections::BTreeMap;
 use std::fs;
 use std::time::SystemTime;
@@ -13,8 +13,8 @@ use super::fixtures::fixture_db::{
     BlockSeed, QuerySeed, create_fixture, seed_block, seed_conversation, seed_query, seed_task,
 };
 use super::fixtures::protobuf::encode_string;
-use crate::adapters::session_file_name::session_file_name;
-use crate::adapters::warp_conversation_reader::WarpConversationReader;
+use crate::adapters::jsonl::session_file_name::session_file_name;
+use crate::adapters::warp::conversation_reader::WarpConversationReader;
 use crate::domain::models::{SessionRunSummary, Source};
 use crate::domain::source_errors::ReadError;
 use crate::js::{Object, Value, json, path};

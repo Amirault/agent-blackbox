@@ -4,10 +4,10 @@
 //! the changed ones (queries, blocks, agent_tasks), all inside the read-only
 //! snapshot the ConversationSource provides.
 
-use super::readers::block_reader::read_blocks;
-use super::readers::query_reader::read_queries;
-use super::readers::task_reader::read_tasks;
-use super::sqlite_readable_db::ReadableDb;
+use crate::adapters::sqlite_readable_db::ReadableDb;
+use crate::adapters::warp::readers::block_reader::read_blocks;
+use crate::adapters::warp::readers::query_reader::read_queries;
+use crate::adapters::warp::readers::task_reader::read_tasks;
 use crate::domain::models::{SessionInfo, Source};
 use crate::domain::ordered_map::OrderedMap;
 use crate::domain::ports::{ReadSessionsOptions, SessionGather, SessionReader, SessionsRead};

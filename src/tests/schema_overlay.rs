@@ -1,8 +1,8 @@
 //! §schemaOverlay applySchemaNames.
 
 use super::fixtures::protobuf::{encode_message, encode_string};
-use crate::adapters::protobuf_walk::walk_protobuf;
-use crate::adapters::schema_overlay::apply_schema_names;
+use crate::adapters::warp::protobuf_walk::walk_protobuf;
+use crate::adapters::warp::schema_overlay::apply_schema_names;
 
 /// Builds a Task blob: messages(field 5) -> ToolCall(field 4) -> RunShellCommand(field 2) -> command(field 1).
 /// Walker yields nodes "5.4.1" (tool_call_id) and "5.4.2.1" (command).

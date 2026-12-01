@@ -16,7 +16,7 @@
 //!
 //! Nodes without a `message_kind` always pass through untouched.
 
-use super::schema_overlay::NamedNode;
+use crate::adapters::warp::schema_overlay::NamedNode;
 use crate::js::{Object, Value};
 
 /// A named node after collapsing. `fields` maps a relative path to a string or
