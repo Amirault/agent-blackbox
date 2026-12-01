@@ -210,3 +210,25 @@ fn only_changed_or_new_conversations_are_gathered_and_conversation_filter_forces
     assert_eq!(session_ids(&forced), vec!["c1"]);
     assert!(forced.reads.contains_key(&"c1".to_string()));
 }
+
+#[test]
+fn since_and_until_enumerate_only_conversations_inside_the_range() {
+    // Given
+    let (_tmp, db_path, db) = setup();
+    seed_conversation(&db, "c1", Some("2026-06-30 10:00:00.000000"));
+    seed_conversation(&db, "c2", Some("2026-07-15 09:00:00.000000"));
+    seed_conversation(&db, "c3", Some("2026-08-02 09:00:00.000000"));
+    let range = |since: &str, until: &str| ReadSessionsOptions {
+        since: Some(since.to_string()),
+        until: Some(until.to_string()),
+        ..ReadSessionsOptions::default()
+    };
+
+    // When
+    let july = read_sessions(&db_path, range("2026-07-01", "2026-07-31"));
+    let at_boundary = read_sessions(&db_path, range("2026-06-01", "2026-07-15T09:00:00Z"));
+
+    // Then
+    assert_eq!(session_ids(&july), vec!["c2"]);
+    assert_eq!(session_ids(&at_boundary), vec!["c1", "c2"]); // until datetime, inclusive
+}

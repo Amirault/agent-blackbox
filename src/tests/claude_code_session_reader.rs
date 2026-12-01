@@ -114,6 +114,7 @@ fn session_options(out_dir: &str) -> ExtractSessionsOptions {
         out_dir: out_dir.to_string(),
         source: BundleSource::ClaudeCode,
         since: Some("2026-10-01".to_string()),
+        until: None,
         conversation: None,
         no_merge: false,
     }
@@ -230,6 +231,7 @@ fn since_cutoff_enumerates_only_sessions_active_at_or_after_it() {
     let read = reader
         .read_sessions(&ReadSessionsOptions {
             since: Some("2026-10-01".to_string()),
+            until: None,
             ..ReadSessionsOptions::default()
         })
         .expect("read sessions");
@@ -284,4 +286,38 @@ fn conversation_filter_enumerates_and_gathers_exactly_that_session_even_when_unc
         read.reads.get(&"old-0412".to_string()).expect("gathered").drafts.len(),
         2
     );
+}
+
+#[test]
+fn until_enumerates_only_sessions_last_active_on_or_before_that_day() {
+    // Given
+    let Env { _tmp, claude_root, .. } = env();
+    write_jsonl(
+        &project_file(&claude_root, "old-0412.jsonl"),
+        &records("old-0412", 2, &[]),
+        "2026-09-28T16:00:00.000Z",
+    );
+    write_jsonl(
+        &project_file(&claude_root, "edge.jsonl"),
+        &records("edge", 1, &[]),
+        "2026-09-30T23:59:59.000Z",
+    );
+    write_jsonl(
+        &project_file(&claude_root, "new-0419.jsonl"),
+        &records("new-0419", 3, &[]),
+        "2026-10-01T00:00:00.000Z",
+    );
+    let reader = ClaudeCodeTranscriptReader::new(Some(claude_root));
+
+    // When
+    let read = reader
+        .read_sessions(&ReadSessionsOptions {
+            until: Some("2026-09-30".to_string()),
+            ..ReadSessionsOptions::default()
+        })
+        .expect("read sessions");
+
+    // Then
+    let enumerated: Vec<&str> = read.sessions.iter().map(|s| s.conversation_id.as_str()).collect();
+    assert_eq!(enumerated, vec!["old-0412", "edge"]); // the whole until day, inclusive
 }

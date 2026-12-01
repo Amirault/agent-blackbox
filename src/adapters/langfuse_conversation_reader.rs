@@ -169,6 +169,12 @@ impl<C: LangfuseObservationLister> SessionReader for LangfuseConversationReader<
         if let Some(conversation) = &options.conversation {
             groups.retain(|g| &g.info.conversation_id == conversation);
         }
+        groups.retain(|g| {
+            g.info
+                .last_modified
+                .as_ref()
+                .is_none_or(|s| options.admits_until(date::parse(s)))
+        });
         let mut reads = OrderedMap::new();
         for group in &groups {
             if !should_gather(&group.info, options) {

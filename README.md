@@ -114,8 +114,9 @@ Already finished, or never tagged the session? `--sessions` skips the marker ent
 
 It is **incremental**: a re-run reads only the conversations whose last-activity stamp changed
 and leaves every other file untouched. It is **decay-safe**: a re-read merges with the stored
-file, so events the store has since evicted stay recoverable. `--since <ISO-8601>` narrows the
-run to recent conversations, `--conversation <cid>` picks exactly one, and `--no-merge` replaces
+file, so events the store has since evicted stay recoverable. `--since <ISO-8601>` and
+`--until <ISO-8601>` narrow the run to a time range (a bare `--until` date includes that whole
+day), `--conversation <cid>` picks exactly one, and `--no-merge` replaces
 stored files instead of merging. Every source supports it: a Claude Code session joins its
 subagents, a Hermes session its compression continuations and delegate subagents, a Langfuse
 session every trace that carries its `sessionId`.

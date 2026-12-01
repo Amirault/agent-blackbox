@@ -89,6 +89,9 @@ pub fn format_session_report(summary: &SessionRunSummary) -> RunReport {
         if let Some(since) = &summary.since {
             reasons.push(format!("--since {since} too recent"));
         }
+        if let Some(until) = &summary.until {
+            reasons.push(format!("--until {until} too early"));
+        }
         if let Some(conversation) = &summary.conversation {
             reasons.push(format!("unknown --conversation {conversation}"));
         }

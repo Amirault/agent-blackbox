@@ -208,8 +208,9 @@ fn by_trace(trace_id: &str) -> ObservationQuery {
 fn options(since: Option<&str>, conversation: Option<&str>) -> ReadSessionsOptions {
     ReadSessionsOptions {
         since: since.map(str::to_string),
+        until: None,
         conversation: conversation.map(str::to_string),
-        stored_by_cid: OrderedMap::new(),
+        ..Default::default()
     }
 }
 
@@ -560,6 +561,7 @@ fn extract_sessions_rerun_reports_the_exported_session_unchanged_without_fetchin
                 out_dir: out_dir.path(),
                 source: BundleSource::Langfuse,
                 since: Some("2026-10-01".to_string()),
+                until: None,
                 conversation: None,
                 no_merge: false,
             },
@@ -627,6 +629,7 @@ fn header_of_session_run_by(user: &str) -> Object {
             out_dir: out_dir.path(),
             source: BundleSource::Langfuse,
             since: None,
+            until: None,
             conversation: None,
             no_merge: false,
         },
@@ -654,4 +657,22 @@ fn extract_sessions_writes_no_user_when_the_langfuse_session_has_none() {
 
     // Then
     assert_eq!(header.get("user"), None);
+}
+
+#[test]
+fn until_enumerates_only_the_sessions_last_updated_up_to_it() {
+    // Given
+    let (reader, _) = create_reader(example_four_sessions());
+    let options = ReadSessionsOptions {
+        until: Some("2026-10-01".to_string()),
+        ..Default::default()
+    };
+
+    // When
+    let read = reader.read_sessions(&options).expect("read sessions");
+
+    // Then
+    let enumerated: Vec<&str> = read.sessions.iter().map(|s| s.conversation_id.as_str()).collect();
+    assert_eq!(enumerated, vec!["hermes-0412"]);
+    assert_eq!(read.reads.keys().collect::<Vec<_>>(), vec!["hermes-0412"]);
 }

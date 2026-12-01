@@ -16,7 +16,7 @@ use crate::domain::ports::{
 };
 use crate::domain::skip_unchanged::should_gather;
 use crate::domain::source_errors::ReadError;
-use crate::domain::stamps::{parse_since_utc, parse_stamp_utc};
+use crate::domain::stamps::parse_stamp_utc;
 use crate::js::string::{js_cmp, locale_compare};
 use crate::js::{Object, Value};
 
@@ -97,7 +97,6 @@ impl<S: OzRunStore> ConversationReader for OzConversationReader<S> {
 impl<S: OzRunStore> SessionReader for OzConversationReader<S> {
     /// A session is one run's conversation, stamped with the run's `updated_at`.
     fn read_sessions(&self, options: &ReadSessionsOptions) -> Result<SessionsRead, ReadError> {
-        let cutoff = options.since.as_deref().and_then(parse_since_utc);
         let mut skipped = Vec::new();
         let mut runs = self.runs(&mut skipped)?;
         runs.retain(|(cid, run)| {
@@ -105,7 +104,7 @@ impl<S: OzRunStore> SessionReader for OzConversationReader<S> {
                 .get_str("updated_at")
                 .and_then(|s| parse_stamp_utc(s.trim_end_matches('Z')));
             options.conversation.as_ref().is_none_or(|c| c == cid)
-                && cutoff.is_none_or(|cutoff| updated.is_some_and(|u| u >= cutoff))
+                && (!options.has_activity_window() || updated.is_some_and(|u| options.admits_activity(u)))
         });
         stable_sort_by(&mut runs, |a, b| locale_compare(&a.0, &b.0));
         let mut sessions = Vec::new();

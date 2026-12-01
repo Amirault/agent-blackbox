@@ -14,6 +14,7 @@ fn written(conversation_id: &str, path: &str, events: usize) -> WrittenSession {
 fn session_summary() -> SessionRunSummary {
     SessionRunSummary {
         since: None,
+        until: None,
         conversation: None,
         enumerated: 3,
         written: vec![
@@ -96,6 +97,7 @@ fn zero_enumerated_sessions_after_since_filter_exits_1_and_names_the_reason() {
     // Given
     let summary = SessionRunSummary {
         since: Some("2100-01-01".to_string()),
+        until: None,
         enumerated: 0,
         written: vec![],
         unchanged: vec![],
@@ -167,4 +169,27 @@ fn guard_warnings_and_skipped_rows_print_one_per_line_under_a_warnings_header() 
         ]
     );
     assert!(!has_bare_skipped_rows_count(&report.stderr.join("\n")));
+}
+
+#[test]
+fn zero_enumerated_sessions_after_until_filter_exits_1_and_names_the_reason() {
+    // Given
+    let summary = SessionRunSummary {
+        until: Some("2000-01-01".to_string()),
+        enumerated: 0,
+        written: vec![],
+        unchanged: vec![],
+        untouched: vec![],
+        ..session_summary()
+    };
+
+    // When
+    let report = format_session_report(&summary);
+
+    // Then
+    assert_eq!(report.exit_code, 1);
+    assert_eq!(
+        report.stderr[0],
+        "no sessions enumerated (--until 2000-01-01 too early) — nothing written."
+    );
 }
