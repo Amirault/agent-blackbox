@@ -3,6 +3,7 @@
 pub mod fixtures;
 pub mod hermes_fixture;
 pub mod session_export;
+mod stamps;
 
 mod architecture;
 mod claude_code_session_reader;
