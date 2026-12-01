@@ -3,6 +3,7 @@
 pub mod fixtures;
 pub mod hermes_fixture;
 
+mod architecture;
 mod claude_code_session_reader;
 mod claude_code_transcript_reader;
 mod collapse_deltas;

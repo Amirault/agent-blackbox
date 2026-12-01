@@ -86,6 +86,12 @@ impl Row {
 }
 
 /// The message better-sqlite3 surfaced for a SQLite error.
+impl From<rusqlite::Error> for ReadError {
+    fn from(error: rusqlite::Error) -> Self {
+        ReadError::Other(sqlite_message(&error))
+    }
+}
+
 pub fn sqlite_message(error: &rusqlite::Error) -> String {
     match error {
         rusqlite::Error::SqliteFailure(_, Some(message)) => message.clone(),

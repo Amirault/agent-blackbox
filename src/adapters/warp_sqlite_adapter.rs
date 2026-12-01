@@ -5,7 +5,7 @@ use std::fs;
 use std::time::Duration;
 
 use super::sqlite_readable_db::{ReadableDb, sqlite_message};
-use crate::domain::ports::ConversationSource;
+use crate::adapters::warp_conversation_reader::ConversationSource;
 use crate::domain::source_errors::ReadError;
 use crate::js::{date, path};
 

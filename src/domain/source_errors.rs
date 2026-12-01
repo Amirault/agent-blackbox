@@ -46,9 +46,3 @@ impl fmt::Display for ReadError {
 }
 
 impl std::error::Error for ReadError {}
-
-impl From<rusqlite::Error> for ReadError {
-    fn from(error: rusqlite::Error) -> Self {
-        ReadError::Other(crate::adapters::sqlite_readable_db::sqlite_message(&error))
-    }
-}
