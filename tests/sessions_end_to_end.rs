@@ -1,4 +1,4 @@
-//! Port of `sessionsEndToEnd.test.ts`: the real CLI in `--sessions` mode.
+//! Port of `sessionsEndToEnd.test.ts`: the real CLI exporting Warp sessions.
 
 use agent_blackbox::{adapters, domain, js};
 mod common;
@@ -87,16 +87,8 @@ impl Setup {
         run_cli(args, ROOT, &[("HOME", &self.tmp.path())])
     }
 
-    fn session_args(&self) -> Vec<&str> {
-        vec![
-            "--sessions",
-            "--source",
-            "warp",
-            "--db-path",
-            &self.db_path,
-            "--out",
-            &self.out_dir,
-        ]
+    fn export_args(&self) -> Vec<&str> {
+        vec!["--source", "warp", "--db-path", &self.db_path, "--out", &self.out_dir]
     }
 
     fn sessions_dir(&self) -> String {
@@ -113,7 +105,7 @@ fn sorted_dir(dir: &str) -> Vec<String> {
     names
 }
 
-// --- §9.23 end-to-end --sessions (CLI -> snapshot adapter -> use-case -> sink) ---
+// --- §9.23 end-to-end export (CLI -> snapshot adapter -> use-case -> sink) ---
 
 #[test]
 fn sessions_run_twice_writes_files_then_reports_everything_unchanged() {
@@ -121,7 +113,7 @@ fn sessions_run_twice_writes_files_then_reports_everything_unchanged() {
     let s = Setup::new();
 
     // When — first run
-    let first = s.run_cli(&s.session_args());
+    let first = s.run_cli(&s.export_args());
 
     // Then — three files under out/sessions/ plus the tally report
     assert_eq!(first.exit_code, 0, "{}", first.stderr);
@@ -155,7 +147,7 @@ fn sessions_run_twice_writes_files_then_reports_everything_unchanged() {
         assert!(!line.contains('\n'));
     }
 
-    // line 1 is the session_header; events carry no capture_id/label
+    // line 1 is the session_header; events are bare session events
     assert_eq!(parsed[0].get_str("type"), Some("session_header"));
     assert_eq!(parsed[0].get_str("conversation_id"), Some("c1"));
     let events = &parsed[1..];
@@ -171,7 +163,7 @@ fn sessions_run_twice_writes_files_then_reports_everything_unchanged() {
     assert_eq!(sorted, ts);
 
     // When — second run, nothing changed
-    let second = s.run_cli(&s.session_args());
+    let second = s.run_cli(&s.export_args());
 
     // Then — everything skipped as unchanged, exit 0, no wrote lines
     assert_eq!(second.exit_code, 0);
@@ -184,7 +176,7 @@ fn since_cutoff_between_conversations_writes_only_sessions_at_or_after_it() {
     let s = Setup::new();
 
     // When — cutoff after c1's last activity, before c2/c3
-    let mut args = s.session_args();
+    let mut args = s.export_args();
     args.extend(["--since", "2026-07-01"]);
     let result = s.run_cli(&args);
 
@@ -199,72 +191,12 @@ fn since_cutoff_between_conversations_writes_only_sessions_at_or_after_it() {
 }
 
 #[test]
-fn id_combined_with_sessions_exits_2_before_any_io() {
-    // Given
-    let s = Setup::new();
-
-    // When
-    let result = s.run_cli(&[
-        "--sessions",
-        "--id",
-        "some-capture",
-        "--source",
-        "warp",
-        "--db-path",
-        &s.db_path,
-        "--out",
-        &s.out_dir,
-    ]);
-
-    // Then
-    assert_eq!(result.exit_code, 2);
-    assert!(
-        result.stderr.contains("error: --id cannot be combined with --sessions"),
-        "{}",
-        result.stderr
-    );
-    assert!(!Path::new(&s.sessions_dir()).exists());
-    assert!(!Path::new(&s.out_dir).exists());
-}
-
-#[test]
-fn since_or_conversation_without_sessions_exits_2_before_any_io() {
-    // Given
-    let s = Setup::new();
-
-    // When — a marker-mode invocation carrying a session-only flag
-    let result = s.run_cli(&[
-        "--id",
-        "some-capture",
-        "--source",
-        "warp",
-        "--db-path",
-        &s.db_path,
-        "--out",
-        &s.out_dir,
-        "--since",
-        "2026-07-01",
-    ]);
-
-    // Then
-    assert_eq!(result.exit_code, 2);
-    assert!(
-        result
-            .stderr
-            .contains("error: --since, --until, --grep and --conversation are only valid together with --sessions"),
-        "{}",
-        result.stderr
-    );
-    assert!(!Path::new(&s.out_dir).exists());
-}
-
-#[test]
 fn since_cutoff_no_conversation_reaches_exits_1_and_writes_nothing() {
     // Given
     let s = Setup::new();
 
     // When
-    let mut args = s.session_args();
+    let mut args = s.export_args();
     args.extend(["--since", "2100-01-01"]);
     let result = s.run_cli(&args);
 
@@ -286,7 +218,7 @@ fn since_and_until_write_only_sessions_inside_the_range() {
     let s = Setup::new();
 
     // When
-    let mut args = s.session_args();
+    let mut args = s.export_args();
     args.extend(["--until", "2026-06-30"]);
     let result = s.run_cli(&args);
 
@@ -301,7 +233,7 @@ fn unparseable_until_exits_2_before_any_io() {
     let s = Setup::new();
 
     // When
-    let mut args = s.session_args();
+    let mut args = s.export_args();
     args.extend(["--until", "last-week"]);
     let result = s.run_cli(&args);
 
@@ -318,42 +250,12 @@ fn unparseable_until_exits_2_before_any_io() {
 }
 
 #[test]
-fn until_without_sessions_exits_2_before_any_io() {
-    // Given
-    let s = Setup::new();
-
-    // When
-    let result = s.run_cli(&[
-        "--id",
-        "some-capture",
-        "--source",
-        "warp",
-        "--db-path",
-        &s.db_path,
-        "--out",
-        &s.out_dir,
-        "--until",
-        "2026-07-01",
-    ]);
-
-    // Then
-    assert_eq!(result.exit_code, 2);
-    assert!(
-        result
-            .stderr
-            .contains("error: --since, --until, --grep and --conversation are only valid together with --sessions"),
-        "{}",
-        result.stderr
-    );
-}
-
-#[test]
 fn grep_writes_only_matching_sessions() {
     // Given
     let s = Setup::new();
 
     // When
-    let mut args = s.session_args();
+    let mut args = s.export_args();
     args.extend(["--grep", "second session"]);
     let result = s.run_cli(&args);
 
@@ -373,7 +275,7 @@ fn empty_grep_exits_2_before_any_io() {
     let s = Setup::new();
 
     // When
-    let mut args = s.session_args();
+    let mut args = s.export_args();
     args.extend(["--grep", ""]);
     let result = s.run_cli(&args);
 

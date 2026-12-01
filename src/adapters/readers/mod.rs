@@ -1,14 +1,21 @@
-//! Warp sub-readers: markers, prompts, commands and agent tasks.
+//! Warp sub-readers: prompts, commands and agent tasks.
 
 pub mod block_reader;
-pub mod marker_reader;
 pub mod query_reader;
 pub mod task_reader;
 
 use rusqlite::ToSql;
 
 use super::sqlite_readable_db::Cell;
+use crate::domain::models::{EventDraft, SkippedRow};
 use crate::js::Value;
+
+/// Uniform return shape for every Warp sub-reader.
+#[derive(Clone, Debug, Default)]
+pub struct ReaderResult {
+    pub drafts: Vec<EventDraft>,
+    pub skipped: Vec<SkippedRow>,
+}
 
 /// A driver value as JavaScript saw it in a JSON-serialized `meta`.
 pub fn cell_to_value(cell: &Cell) -> Value {

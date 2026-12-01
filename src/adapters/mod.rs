@@ -7,7 +7,7 @@ pub mod collapse_deltas;
 pub mod compact;
 pub mod envelope_dedupe;
 pub mod hermes_conversation_reader;
-pub mod jsonl_bundle_store;
+pub mod jsonl_file;
 pub mod jsonl_session_store;
 pub mod jsonl_sink;
 pub mod langfuse_conversation_reader;

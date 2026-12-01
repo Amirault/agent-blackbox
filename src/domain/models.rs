@@ -1,19 +1,14 @@
 //! Domain models.
 //!
-//! The tool reads local agent session stores and exports, raw and time-ordered,
-//! every conversation tagged with one capture id through a CAPTURE_MARKER.
+//! The tool reads agent session stores and exports, raw and causally ordered,
+//! every conversation as one file.
 //! These types are pure (no I/O) so they can be reused by every port and
 //! adapter.
 //!
-//! Written events and headers are JSON objects ([`Object`]): a stored bundle is
+//! Written events and headers are JSON objects ([`Object`]): a stored session is
 //! merged back byte for byte, extra keys and key order included.
 
 use crate::js::{Object, Value};
-
-/// A free-form tag a marker may carry (`label=<label>`) to distinguish several
-/// conversations of one capture id. Markers without a label get [`DEFAULT_LABEL`].
-pub type Label = String;
-pub const DEFAULT_LABEL: &str = "default";
 
 /// Who emitted an event in the conversation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,7 +55,7 @@ impl EventKind {
     }
 }
 
-/// A reader-produced event before the use case attaches capture_id, label, and seq.
+/// A reader-produced event before the use case attaches its seq.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EventDraft {
     pub conversation_id: String,
@@ -72,21 +67,10 @@ pub struct EventDraft {
     pub meta: Object,
 }
 
-/// One written event line: a `ConversationEvent` (marker mode:
-/// `capture_id, label, conversation_id, seq, ts, role, kind, content, meta`)
-/// or a `SessionEvent` (session mode: the same without `capture_id`/`label`).
+/// One written event line: `conversation_id, seq, ts, role, kind, content, meta`.
 pub type EventRecord = Object;
 
-/// Build a marker-mode `ConversationEvent` from a draft.
-pub fn conversation_event(capture_id: &str, label: &str, draft: &EventDraft, seq: usize) -> EventRecord {
-    let mut event = Object::new();
-    event.insert("capture_id", capture_id);
-    event.insert("label", label);
-    insert_draft_fields(&mut event, draft, seq);
-    event
-}
-
-/// Build a session-mode `SessionEvent` from a draft.
+/// Build a written event from a draft.
 pub fn session_event(draft: &EventDraft, seq: usize) -> EventRecord {
     let mut event = Object::new();
     insert_draft_fields(&mut event, draft, seq);
@@ -103,9 +87,9 @@ fn insert_draft_fields(event: &mut Object, draft: &EventDraft, seq: usize) {
     event.insert("meta", draft.meta.clone());
 }
 
-/// The source a bundle or session file was read from.
+/// The source a session file was read from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BundleSource {
+pub enum Source {
     Warp,
     ClaudeCode,
     Hermes,
@@ -113,45 +97,26 @@ pub enum BundleSource {
     Oz,
 }
 
-impl BundleSource {
+impl Source {
     pub fn as_str(self) -> &'static str {
         match self {
-            BundleSource::Warp => "warp",
-            BundleSource::ClaudeCode => "claude-code",
-            BundleSource::Hermes => "hermes",
-            BundleSource::Langfuse => "langfuse",
-            BundleSource::Oz => "oz",
+            Source::Warp => "warp",
+            Source::ClaudeCode => "claude-code",
+            Source::Hermes => "hermes",
+            Source::Langfuse => "langfuse",
+            Source::Oz => "oz",
         }
     }
 
     pub fn parse(value: &str) -> Option<Self> {
         match value {
-            "warp" => Some(BundleSource::Warp),
-            "claude-code" => Some(BundleSource::ClaudeCode),
-            "hermes" => Some(BundleSource::Hermes),
-            "langfuse" => Some(BundleSource::Langfuse),
-            "oz" => Some(BundleSource::Oz),
+            "warp" => Some(Source::Warp),
+            "claude-code" => Some(Source::ClaudeCode),
+            "hermes" => Some(Source::Hermes),
+            "langfuse" => Some(Source::Langfuse),
+            "oz" => Some(Source::Oz),
             _ => None,
         }
-    }
-}
-
-/// A bundle: line 1 is the `bundle_header` object
-/// (`type, capture_id, labels, conversations_per_label, conversation_ids,
-/// source, extracted_at`), then one event per line.
-#[derive(Clone, Debug, PartialEq)]
-pub struct CaptureBundle {
-    pub header: Object,
-    pub events: Vec<EventRecord>,
-}
-
-impl CaptureBundle {
-    /// `header.conversation_ids.length` (0 when not an array).
-    pub fn conversation_count(&self) -> usize {
-        self.header
-            .get("conversation_ids")
-            .and_then(Value::as_array)
-            .map_or(0, Vec::len)
     }
 }
 
@@ -169,7 +134,7 @@ pub struct SessionHeader {
 
 impl SessionHeader {
     /// A fresh header: `type, conversation_id, source, last_modified, extracted_at`.
-    pub fn fresh(conversation_id: &str, source: BundleSource, last_modified: Option<&str>, extracted_at: &str) -> Self {
+    pub fn fresh(conversation_id: &str, source: Source, last_modified: Option<&str>, extracted_at: &str) -> Self {
         let mut raw = Object::new();
         raw.insert("type", "session_header");
         raw.insert("conversation_id", conversation_id);
@@ -209,39 +174,6 @@ pub struct SessionInfo {
     pub last_modified: Option<String>,
 }
 
-/// Uniform return shape for every Warp sub-reader.
-#[derive(Clone, Debug, Default)]
-pub struct ReaderResult {
-    pub drafts: Vec<EventDraft>,
-    pub skipped: Vec<SkippedRow>,
-}
-
-/// Result of binding one marker emission to a conversation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SeedStatus {
-    Bound,
-    Unbindable,
-    Collision,
-}
-
-/// How confident we are in a bound binding (absent means "certain").
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SeedConfidence {
-    Certain,
-    Heuristic,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct SeedMatch {
-    /// The conversation id, or `None` when the marker could not be bound.
-    pub conversation_id: Option<String>,
-    pub label: Label,
-    pub marker_command: String,
-    pub start_ts: String,
-    pub status: SeedStatus,
-    pub confidence: Option<SeedConfidence>,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct SkippedRow {
     pub table: String,
@@ -259,21 +191,6 @@ impl SkippedRow {
     }
 }
 
-/// Human-readable run summary (also returned to the CLI).
-#[derive(Clone, Debug, Default)]
-pub struct RunSummary {
-    pub capture_id: String,
-    pub conversations: usize,
-    pub events: usize,
-    pub unbindable: Vec<SeedMatch>,
-    pub collisions: Vec<SeedMatch>,
-    /// Seeds bound via the ai_queries temporal-proximity fallback.
-    pub heuristic_bindings: Vec<SeedMatch>,
-    pub skipped_rows: Vec<SkippedRow>,
-    /// Set when the fresh read failed and the result fell back to a stored bundle.
-    pub fresh_read_error: Option<String>,
-}
-
 /// One file written by a session-mode run.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WrittenSession {
@@ -283,7 +200,7 @@ pub struct WrittenSession {
     pub events: usize,
 }
 
-/// Result of one `--sessions` run (feeds `format_session_report`).
+/// Result of one export run (feeds `format_session_report`).
 #[derive(Clone, Debug, Default)]
 pub struct SessionRunSummary {
     /// Raw `--since` value, when given.

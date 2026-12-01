@@ -1,23 +1,19 @@
-//! ConversationReader + SessionReader backed by Warp's local SQLite DB.
+//! SessionReader backed by Warp's local SQLite DB.
 //!
-//! Binds a capture id to its conversations (CAPTURE_MARKER emissions) and
-//! reads every event for them (queries, blocks, agent_tasks), all inside the
-//! read-only snapshot the ConversationSource provides.
+//! Enumerates conversations from the durable tables and reads every event of
+//! the changed ones (queries, blocks, agent_tasks), all inside the read-only
+//! snapshot the ConversationSource provides.
 
 use super::readers::block_reader::read_blocks;
-use super::readers::marker_reader::find_seeds;
 use super::readers::query_reader::read_queries;
 use super::readers::task_reader::read_tasks;
 use super::sqlite_readable_db::ReadableDb;
-use crate::domain::models::{BundleSource, SeedConfidence, SeedStatus, SessionInfo};
+use crate::domain::models::{SessionInfo, Source};
 use crate::domain::ordered_map::OrderedMap;
-use crate::domain::ports::{
-    CaptureRead, ConversationReader, ReadSessionsOptions, SessionGather, SessionReader, SessionsRead,
-};
+use crate::domain::ports::{ReadSessionsOptions, SessionGather, SessionReader, SessionsRead};
 use crate::domain::skip_unchanged::should_gather;
 use crate::domain::source_errors::ReadError;
 use crate::domain::stamps::parse_stamp_utc;
-use crate::js::spread_push;
 
 /// Warp snapshot port: owns the live Warp DB and hands out a read-only snapshot to run
 /// work against. The snapshot is ephemeral and deleted once `f` returns.
@@ -34,61 +30,6 @@ pub struct WarpConversationReader<S: ConversationSource> {
 impl<S: ConversationSource> WarpConversationReader<S> {
     pub fn new(source: S) -> Self {
         Self { source }
-    }
-}
-
-impl<S: ConversationSource> ConversationReader for WarpConversationReader<S> {
-    fn read_capture(&self, capture_id: &str) -> Result<CaptureRead, ReadError> {
-        self.source.with_snapshot(|db| {
-            let seeds = find_seeds(db, capture_id)?;
-            let unbindable = seeds
-                .iter()
-                .filter(|s| s.status == SeedStatus::Unbindable)
-                .cloned()
-                .collect();
-            let collisions = seeds
-                .iter()
-                .filter(|s| s.status == SeedStatus::Collision)
-                .cloned()
-                .collect();
-            let heuristic_bindings = seeds
-                .iter()
-                .filter(|s| s.confidence == Some(SeedConfidence::Heuristic))
-                .cloned()
-                .collect();
-
-            let mut label_by_cid = OrderedMap::new();
-            for s in &seeds {
-                if s.status == SeedStatus::Bound
-                    && let Some(cid) = s.conversation_id.as_ref().filter(|c| !c.is_empty())
-                {
-                    label_by_cid.insert(cid.clone(), s.label.clone());
-                }
-            }
-            let all_cids: Vec<String> = label_by_cid.keys().cloned().collect();
-
-            // Fixed reader order (queries, blocks, tasks); the use case's stable
-            // sort preserves it for equal timestamps.
-            let mut drafts = Vec::new();
-            let mut skipped = Vec::new();
-            for result in [
-                read_queries(db, &all_cids)?,
-                read_blocks(db, &all_cids)?,
-                read_tasks(db, &all_cids)?,
-            ] {
-                spread_push(&mut drafts, result.drafts).map_err(ReadError::Other)?;
-                spread_push(&mut skipped, result.skipped).map_err(ReadError::Other)?;
-            }
-            Ok(CaptureRead {
-                source: BundleSource::Warp,
-                label_by_cid,
-                drafts,
-                skipped,
-                unbindable,
-                collisions,
-                heuristic_bindings,
-            })
-        })
     }
 }
 
@@ -131,7 +72,7 @@ impl<S: ConversationSource> SessionReader for WarpConversationReader<S> {
                 );
             }
             Ok(SessionsRead {
-                source: BundleSource::Warp,
+                source: Source::Warp,
                 sessions: selected,
                 reads,
             })

@@ -1,10 +1,9 @@
-//! Decay-safe merge of a stored bundle (or session file) with a fresh read.
+//! Decay-safe merge of a stored session file with a fresh read.
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
-use super::models::{CaptureBundle, EventRecord, js_display};
-use super::ordered_map::OrderedMap;
+use super::models::EventRecord;
 use crate::js::string::{js_cmp, locale_compare};
 use crate::js::{Object, Value};
 
@@ -22,11 +21,11 @@ fn meta_of(event: &EventRecord) -> Option<&Object> {
     event.get("meta").and_then(Value::as_object)
 }
 
-/// Stable content identity used across captures. `seq` is always per-run. Only
+/// Stable content identity used across exports. `seq` is always per-run. Only
 /// Warp agent_tasks timestamps are mutable; stable timestamps remain part of all
 /// other event identities so separate same-content queries/commands cannot merge.
 /// Compatibility mode strips newly-added source IDs solely for matching legacy
-/// stored bundles that predate those IDs.
+/// stored files that predate those IDs.
 fn event_key(event: &EventRecord, mode: KeyMode) -> String {
     let mut entries: Vec<(&String, &Value)> = meta_of(event)
         .map(|meta| {
@@ -174,13 +173,12 @@ fn claim_fresh_index(
     candidates.get(cursor).copied()
 }
 
-/// Decay-safe merge of two event lists — the pairing machinery both extraction
-/// modes share.
+/// Decay-safe merge of two event lists.
 ///
-/// Fresh events are primary; stored events only fill gaps fresh can no longer
-/// bind (full marker decay) or has evicted (partial ring-buffer eviction).
+/// Fresh events are primary; stored events only fill gaps the source no longer
+/// returns (full decay) or has evicted (partial ring-buffer eviction).
 /// Overlapping re-read events dedup by stable source identity. Only Warp
-/// agent_tasks ignore their mutable row timestamp, and legacy bundles use a
+/// agent_tasks ignore their mutable row timestamp, and legacy stored files use a
 /// compatibility key that omits newly-added source IDs. Fresh content and meta
 /// remain primary; only the earliest observed task timestamp is reconciled from
 /// the stored copy.
@@ -233,47 +231,4 @@ pub fn merge_event_lists(stored: &[EventRecord], fresh: &[EventRecord]) -> Vec<E
         event.insert("seq", i + 1);
     }
     unioned
-}
-
-/// Merge a stored bundle with a fresh one, decay-safe — a thin wrapper over
-/// [`merge_event_lists`] that re-stamps the capture id and recomputes the
-/// bundle header (labels, per-label tallies, …) from the merged event set.
-pub fn merge_bundles(existing: &CaptureBundle, fresh: &CaptureBundle, extracted_at: &str) -> CaptureBundle {
-    let capture_id = fresh.header.get("capture_id").cloned().unwrap_or_default();
-    let mut events = merge_event_lists(&existing.events, &fresh.events);
-    for event in &mut events {
-        event.insert("capture_id", capture_id.clone());
-    }
-
-    // conversation -> label, first seen wins (keys keep their JSON identity).
-    let mut label_by_cid: OrderedMap<String, (Option<Value>, Option<Value>)> = OrderedMap::new();
-    for event in &events {
-        let cid = event.get("conversation_id");
-        let key = cid.map_or_else(|| "undefined".to_string(), Value::to_json);
-        if !label_by_cid.contains_key(&key) {
-            label_by_cid.insert(key, (cid.cloned(), event.get("label").cloned()));
-        }
-    }
-
-    let mut per_label = Object::new();
-    for (_, label) in label_by_cid.values() {
-        let name = js_display(label.as_ref());
-        let count = per_label.get(&name).and_then(Value::as_f64).unwrap_or(0.0);
-        per_label.insert(name, count + 1.0);
-    }
-    let labels: Vec<Value> = per_label.keys().map(|k| Value::from(k.as_str())).collect();
-    let conversation_ids: Vec<Value> = label_by_cid
-        .values()
-        .map(|(cid, _)| cid.clone().unwrap_or(Value::Null))
-        .collect();
-
-    let mut header = Object::new();
-    header.insert("type", "bundle_header");
-    header.insert("capture_id", capture_id);
-    header.insert("labels", labels);
-    header.insert("conversations_per_label", per_label);
-    header.insert("conversation_ids", conversation_ids);
-    header.insert("source", fresh.header.get("source").cloned().unwrap_or_default());
-    header.insert("extracted_at", extracted_at);
-    CaptureBundle { header, events }
 }

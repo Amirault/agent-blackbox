@@ -1,10 +1,9 @@
 //! Command line: argument parsing (the contract of Node's `util.parseArgs`,
 //! strict mode, whose error messages are part of the CLI output), source
-//! dispatch and the two run modes.
+//! dispatch and the session export.
 
 use crate::adapters::claude_code_transcript_reader::ClaudeCodeTranscriptReader;
 use crate::adapters::hermes_conversation_reader::HermesConversationReader;
-use crate::adapters::jsonl_bundle_store::JsonlBundleStore;
 use crate::adapters::jsonl_session_store::JsonlSessionStore;
 use crate::adapters::langfuse_conversation_reader::LangfuseConversationReader;
 use crate::adapters::langfuse_observation_client::LangfuseObservationClient;
@@ -12,17 +11,15 @@ use crate::adapters::oz_conversation_reader::OzConversationReader;
 use crate::adapters::oz_run_store::OzRuns;
 use crate::adapters::warp_conversation_reader::WarpConversationReader;
 use crate::adapters::warp_sqlite_adapter::WarpSqliteAdapter;
-use crate::domain::models::BundleSource;
-use crate::domain::ports::Reader;
+use crate::domain::models::Source;
+use crate::domain::ports::SessionReader;
 use crate::domain::stamps::{parse_since_utc, parse_until_utc};
-use crate::format_run_report::{RunReport, format_run_report, format_session_report};
-use crate::usecases::extract_bundle::{CaptureError, CaptureOptions, capture_bundle};
+use crate::format_run_report::{RunReport, format_session_report};
 use crate::usecases::extract_sessions::{ExtractSessionsOptions, extract_sessions};
 
 /// Parsed command line.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CliArgs {
-    pub id: Option<String>,
     pub no_merge: bool,
     pub out: Option<String>,
     pub db_path: Option<String>,
@@ -32,7 +29,6 @@ pub struct CliArgs {
     pub langfuse_env: Option<String>,
     pub oz_runs: Option<String>,
     pub oz_dir: Option<String>,
-    pub sessions: bool,
     pub since: Option<String>,
     pub until: Option<String>,
     pub grep: Option<String>,
@@ -76,14 +72,12 @@ impl Outcome {
     }
 }
 
-const USAGE: &str = "usage: capture.sh --id <capture-id> --source warp|claude-code|hermes|langfuse|oz [--no-merge] [--out dir] [--db-path path] [--claude-root dir] [--hermes-db-path path] [--langfuse-env file] [--oz-runs id,…] [--oz-dir dir]
-       capture.sh --sessions --source warp|claude-code|hermes|langfuse|oz [--since <ISO-8601>] [--until <ISO-8601>] [--grep <text>] [--conversation <cid>] [--no-merge] [--out dir] [--db-path path] [--claude-root dir] [--hermes-db-path path] [--langfuse-env file] [--oz-runs id,…] [--oz-dir dir]";
+const USAGE: &str = "usage: agent-blackbox --source warp|claude-code|hermes|langfuse|oz [--since <ISO-8601>] [--until <ISO-8601>] [--grep <text>] [--conversation <cid>] [--no-merge] [--out dir] [--db-path path] [--claude-root dir] [--hermes-db-path path] [--langfuse-env file] [--oz-runs id,…] [--oz-dir dir]";
 
 const SOURCE_REQUIRED: &str =
     "error: --source is required for extraction (\"warp\", \"claude-code\", \"hermes\", \"langfuse\", or \"oz\")";
 
-const STRING_OPTIONS: [&str; 13] = [
-    "id",
+const STRING_OPTIONS: [&str; 12] = [
     "out",
     "db-path",
     "hermes-db-path",
@@ -97,7 +91,7 @@ const STRING_OPTIONS: [&str; 13] = [
     "grep",
     "conversation",
 ];
-const BOOLEAN_OPTIONS: [&str; 3] = ["no-merge", "sessions", "help"];
+const BOOLEAN_OPTIONS: [&str; 2] = ["no-merge", "help"];
 
 fn option_display(name: &str) -> String {
     if name == "help" {
@@ -109,7 +103,6 @@ fn option_display(name: &str) -> String {
 
 fn set_string(args: &mut CliArgs, name: &str, value: String) {
     let slot = match name {
-        "id" => &mut args.id,
         "out" => &mut args.out,
         "db-path" => &mut args.db_path,
         "hermes-db-path" => &mut args.hermes_db_path,
@@ -129,7 +122,6 @@ fn set_string(args: &mut CliArgs, name: &str, value: String) {
 fn set_boolean(args: &mut CliArgs, name: &str) {
     match name {
         "no-merge" => args.no_merge = true,
-        "sessions" => args.sessions = true,
         _ => args.help = true,
     }
 }
@@ -197,25 +189,14 @@ pub fn parse_args(argv: &[String]) -> Result<CliArgs, String> {
     Ok(args)
 }
 
-/// The id becomes a filename: refuse anything that could escape the output directory.
-pub fn is_safe_capture_id(id: &str) -> bool {
-    let bytes = id.as_bytes();
-    if bytes.is_empty() || crate::js::string::utf16_len(id) > 200 || !bytes[0].is_ascii_alphanumeric() {
-        return false;
-    }
-    bytes[1..]
-        .iter()
-        .all(|&c| c.is_ascii_alphanumeric() || c == b'.' || c == b'_' || c == b'-')
-}
-
-fn reader_for(args: &CliArgs, source: BundleSource) -> Box<dyn Reader> {
+fn reader_for(args: &CliArgs, source: Source) -> Box<dyn SessionReader> {
     match source {
-        BundleSource::ClaudeCode => Box::new(ClaudeCodeTranscriptReader::new(args.claude_root.clone())),
-        BundleSource::Hermes => Box::new(HermesConversationReader::new(args.hermes_db_path.clone())),
-        BundleSource::Langfuse => Box::new(LangfuseConversationReader::new(LangfuseObservationClient::new(
+        Source::ClaudeCode => Box::new(ClaudeCodeTranscriptReader::new(args.claude_root.clone())),
+        Source::Hermes => Box::new(HermesConversationReader::new(args.hermes_db_path.clone())),
+        Source::Langfuse => Box::new(LangfuseConversationReader::new(LangfuseObservationClient::new(
             args.langfuse_env.clone(),
         ))),
-        BundleSource::Oz => Box::new(OzConversationReader::new(OzRuns::new(
+        Source::Oz => Box::new(OzConversationReader::new(OzRuns::new(
             args.oz_runs
                 .iter()
                 .flat_map(|ids| ids.split(','))
@@ -225,14 +206,14 @@ fn reader_for(args: &CliArgs, source: BundleSource) -> Box<dyn Reader> {
                 .collect(),
             args.oz_dir.clone(),
         ))),
-        BundleSource::Warp => Box::new(WarpConversationReader::new(WarpSqliteAdapter::new(
+        Source::Warp => Box::new(WarpConversationReader::new(WarpSqliteAdapter::new(
             args.db_path.clone(),
         ))),
     }
 }
 
-fn parse_source(value: &str) -> Result<BundleSource, Outcome> {
-    BundleSource::parse(value).ok_or_else(|| {
+fn parse_source(value: &str) -> Result<Source, Outcome> {
+    Source::parse(value).ok_or_else(|| {
         Outcome::usage_error(vec![format!(
             "error: --source must be \"warp\", \"claude-code\", \"hermes\", \"langfuse\", or \"oz\" (got \"{value}\")"
         )])
@@ -257,94 +238,32 @@ pub fn run(argv: &[String]) -> Outcome {
         Err(outcome) => return outcome,
     };
 
-    if !args.sessions
-        && (args.since.is_some() || args.until.is_some() || args.grep.is_some() || args.conversation.is_some())
-    {
-        return Outcome::usage_error(vec![
-            "error: --since, --until, --grep and --conversation are only valid together with --sessions".to_string(),
-        ]);
-    }
-    if args.sessions && args.id.is_some() {
-        return Outcome::usage_error(vec![
-            "error: --id cannot be combined with --sessions — session mode exports every conversation, no capture id"
-                .to_string(),
-        ]);
-    }
-
-    if args.sessions {
-        let Some(source) = source else {
-            return Outcome::usage_error(vec![SOURCE_REQUIRED.to_string()]);
-        };
-        if let Some(since) = &args.since
-            && parse_since_utc(since).is_none()
-        {
-            return Outcome::usage_error(vec![format!(
-                "error: --since \"{since}\" is not a parseable ISO-8601 date or datetime"
-            )]);
-        }
-        if args.grep.as_deref() == Some("") {
-            return Outcome::usage_error(vec!["error: --grep needs a non-empty text".to_string()]);
-        }
-        if let Some(until) = &args.until
-            && parse_until_utc(until).is_none()
-        {
-            return Outcome::usage_error(vec![format!(
-                "error: --until \"{until}\" is not a parseable ISO-8601 date or datetime"
-            )]);
-        }
-        return run_sessions_mode(&args, source);
-    }
-
-    let id = match &args.id {
-        Some(id) if !id.is_empty() => id.clone(),
-        _ => return Outcome::usage_error(vec!["error: --id <capture-id> is required".to_string()]),
-    };
-    if !is_safe_capture_id(&id) {
-        return Outcome::error(
-            vec![format!(
-                "error: --id \"{id}\" is not allowed: use letters, digits, \".\", \"_\" or \"-\" (it names the output file), starting with a letter or digit"
-            )],
-            2,
-        );
-    }
     let Some(source) = source else {
         return Outcome::usage_error(vec![SOURCE_REQUIRED.to_string()]);
     };
-
-    let reader = reader_for(&args, source);
-    let store = JsonlBundleStore::new(args.out.as_deref().unwrap_or("out"));
-    let outcome = match capture_bundle(
-        reader.as_ref(),
-        &store,
-        &id,
-        &CaptureOptions {
-            source,
-            no_merge: args.no_merge,
-        },
-    ) {
-        Ok(outcome) => outcome,
-        Err(CaptureError::Read(error)) => {
-            return Outcome::error(vec![format!("error: {}", error.message())], error.exit_code());
-        }
-        Err(CaptureError::StoredBundle { problem, refusal }) => {
-            return Outcome::error(vec![format!("error: {problem}"), refusal], 1);
-        }
-        Err(CaptureError::Write(error)) => return Outcome::error(vec![format!("error: {error}")], 1),
-    };
-    let mut report = format_run_report(&outcome.summary, outcome.written_to.as_deref());
-    if outcome.replaced_existing
-        && let Some(path) = &outcome.written_to
+    if let Some(since) = &args.since
+        && parse_since_utc(since).is_none()
     {
-        report
-            .stderr
-            .insert(0, format!("replacing existing bundle (--no-merge): {path}"));
+        return Outcome::usage_error(vec![format!(
+            "error: --since \"{since}\" is not a parseable ISO-8601 date or datetime"
+        )]);
     }
-    Outcome::from_report(report)
+    if let Some(until) = &args.until
+        && parse_until_utc(until).is_none()
+    {
+        return Outcome::usage_error(vec![format!(
+            "error: --until \"{until}\" is not a parseable ISO-8601 date or datetime"
+        )]);
+    }
+    if args.grep.as_deref() == Some("") {
+        return Outcome::usage_error(vec!["error: --grep needs a non-empty text".to_string()]);
+    }
+    export_sessions(&args, source)
 }
 
-/// The `--sessions` run: exit 2 for a source configuration error (missing
+/// The export: exit 2 for a source configuration error (missing
 /// Langfuse credentials), 1 for a read failure or zero sessions, 0 otherwise.
-fn run_sessions_mode(args: &CliArgs, source: BundleSource) -> Outcome {
+fn export_sessions(args: &CliArgs, source: Source) -> Outcome {
     let reader = reader_for(args, source);
     let store = JsonlSessionStore::new(args.out.as_deref().unwrap_or("out"));
     let summary = extract_sessions(

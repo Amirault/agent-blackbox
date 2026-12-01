@@ -6,17 +6,17 @@ use std::rc::Rc;
 use super::fixtures::TempDir;
 use super::fixtures::oz_runs::{
     CONVERSATION_ID, MODEL_ID, RUN_ID, action_result, command_result, conversation, conversation_json,
-    marked_conversation, message, run, run_command, run_json, step, text,
+    conversation_running, message, run, run_command, run_json, step, text,
 };
 use crate::adapters::oz_conversation_reader::{OzConversationReader, drafts_from_run};
 use crate::adapters::oz_run_store::{OzCommand, OzRunStore, OzRuns};
 use crate::domain::models::{EventDraft, EventKind, Role, SessionHeader};
 use crate::domain::ordered_map::OrderedMap;
-use crate::domain::ports::{ConversationReader, ReadSessionsOptions, SessionReader};
+use crate::domain::ports::{ReadSessionsOptions, SessionReader};
 use crate::domain::source_errors::ReadError;
 use crate::js::{Object, Value};
 
-const MARKER: &str = ": CAPTURE_MARKER v=1 id=greeting-fix label=build";
+const COMMAND: &str = "npm test";
 
 /// In-memory store: fixed runs and their conversations.
 struct FakeStore {
@@ -52,10 +52,10 @@ fn reader(runs: Vec<(Object, Object)>) -> (OzConversationReader<FakeStore>, Rc<R
     )
 }
 
-fn marked_run(run_id: &str, cid: &str, marker: &str) -> (Object, Object) {
+fn run_running(run_id: &str, cid: &str, command: &str) -> (Object, Object) {
     (
         run(run_id, cid, "2026-10-20T09:10:00.000000Z"),
-        marked_conversation(cid, marker),
+        conversation_running(cid, command),
     )
 }
 
@@ -66,7 +66,7 @@ fn meta_str<'a>(draft: &'a EventDraft, key: &str) -> Option<&'a str> {
 #[test]
 fn given_a_run_when_mapped_should_emit_query_message_command_and_tool_events_in_order() {
     // Given
-    let (run, conversation) = marked_run(RUN_ID, CONVERSATION_ID, MARKER);
+    let (run, conversation) = run_running(RUN_ID, CONVERSATION_ID, COMMAND);
 
     // When
     let drafts = drafts_from_run(&run, &conversation);
@@ -77,8 +77,8 @@ fn given_a_run_when_mapped_should_emit_query_message_command_and_tool_events_in_
         shape,
         vec![
             (Role::User, EventKind::Query, "Make the greeting say hello"),
-            (Role::Assistant, EventKind::AgentMessage, "Tagging the session first."),
-            (Role::Assistant, EventKind::Command, MARKER),
+            (Role::Assistant, EventKind::AgentMessage, "Running the tests first."),
+            (Role::Assistant, EventKind::Command, COMMAND),
             (Role::Tool, EventKind::ToolResult, ""),
             (
                 Role::Assistant,
@@ -105,7 +105,7 @@ fn given_a_run_when_mapped_should_emit_query_message_command_and_tool_events_in_
 #[test]
 fn given_actions_and_results_when_mapped_should_carry_tool_ids_fields_and_exit_codes() {
     // Given
-    let (run, conversation) = marked_run(RUN_ID, CONVERSATION_ID, MARKER);
+    let (run, conversation) = run_running(RUN_ID, CONVERSATION_ID, COMMAND);
 
     // When
     let drafts = drafts_from_run(&run, &conversation);
@@ -115,7 +115,7 @@ fn given_actions_and_results_when_mapped_should_carry_tool_ids_fields_and_exit_c
     assert_eq!(meta_str(command, "tool"), Some("run_command"));
     assert_eq!(meta_str(command, "tool_call_id"), Some("call-1"));
     let fields = command.meta.get("fields").and_then(Value::as_object).expect("fields");
-    assert_eq!(fields.get_str("command"), Some(MARKER));
+    assert_eq!(fields.get_str("command"), Some(COMMAND));
     let result = &drafts[3];
     assert_eq!(meta_str(result, "tool_call_id"), Some("call-1"));
     assert_eq!(result.meta.get("exit_code"), Some(&Value::Number(0.0)));
@@ -130,7 +130,7 @@ fn given_actions_and_results_when_mapped_should_carry_tool_ids_fields_and_exit_c
 #[test]
 fn given_a_run_with_usage_when_mapped_should_attach_it_once_on_the_first_event() {
     // Given
-    let (run, conversation) = marked_run(RUN_ID, CONVERSATION_ID, MARKER);
+    let (run, conversation) = run_running(RUN_ID, CONVERSATION_ID, COMMAND);
 
     // When
     let drafts = drafts_from_run(&run, &conversation);
@@ -145,7 +145,7 @@ fn given_a_run_with_usage_when_mapped_should_attach_it_once_on_the_first_event()
 #[test]
 fn given_nanosecond_timestamps_when_mapped_should_pad_them_to_a_sortable_ts() {
     // Given
-    let (run, conversation) = marked_run(RUN_ID, CONVERSATION_ID, MARKER);
+    let (run, conversation) = run_running(RUN_ID, CONVERSATION_ID, COMMAND);
 
     // When
     let drafts = drafts_from_run(&run, &conversation);
@@ -265,61 +265,11 @@ fn given_unmapped_content_when_mapped_should_ignore_it() {
     assert_eq!(drafts[1].content, r#"{"error":{"message":"no skill"}}"#);
 }
 
-#[test]
-fn given_runs_when_reading_a_capture_should_bind_only_the_conversations_that_ran_its_marker() {
-    // Given
-    let (reader, _) = reader(vec![
-        marked_run("run-a", "conv-a", MARKER),
-        marked_run("run-b", "conv-b", ": CAPTURE_MARKER v=1 id=other-task"),
-        marked_run("run-c", "conv-c", "echo ': CAPTURE_MARKER v=1 id=greeting-fix'"),
-    ]);
-
-    // When
-    let read = reader.read_capture("greeting-fix").expect("read");
-
-    // Then
-    assert_eq!(read.source.as_str(), "oz");
-    let bound: Vec<(&String, &String)> = read.label_by_cid.iter().collect();
-    assert_eq!(bound, vec![(&"conv-a".to_string(), &"build".to_string())]);
-    assert!(read.drafts.iter().all(|d| d.conversation_id == "conv-a"));
-    assert_eq!(read.drafts.len(), 6);
-    assert!(read.skipped.is_empty());
-}
-
-#[test]
-fn given_a_conversation_marked_with_two_labels_when_reading_a_capture_should_skip_it_with_a_warning() {
-    // Given
-    let conversation = conversation(
-        "conv-a",
-        &[step(
-            &[message(
-                "assistant",
-                "2026-10-20T09:00:01Z",
-                "req-1",
-                &[
-                    run_command("c1", ": CAPTURE_MARKER v=1 id=greeting-fix label=plan"),
-                    run_command("c2", ": CAPTURE_MARKER v=1 id=greeting-fix label=build"),
-                ],
-            )],
-            &[],
-        )],
-    );
-    let (reader, _) = reader(vec![(run("run-a", "conv-a", "2026-10-20T09:10:00Z"), conversation)]);
-
-    // When
-    let read = reader.read_capture("greeting-fix").expect("read");
-
-    // Then
-    assert!(read.label_by_cid.is_empty());
-    assert_eq!(read.skipped.len(), 1);
-    assert_eq!(read.skipped[0].detail, "conv-a: plan, build");
-}
-
 fn stored(cid: &str, last_modified: &str) -> OrderedMap<String, SessionHeader> {
     let mut map = OrderedMap::new();
     map.insert(
         cid.to_string(),
-        SessionHeader::fresh(cid, crate::domain::models::BundleSource::Oz, Some(last_modified), "x"),
+        SessionHeader::fresh(cid, crate::domain::models::Source::Oz, Some(last_modified), "x"),
     );
     map
 }
@@ -330,11 +280,11 @@ fn given_runs_when_reading_sessions_should_stamp_each_conversation_and_skip_unch
     let (reader, fetched) = reader(vec![
         (
             run("run-b", "conv-b", "2026-10-21T08:00:00.000000Z"),
-            marked_conversation("conv-b", MARKER),
+            conversation_running("conv-b", COMMAND),
         ),
         (
             run("run-a", "conv-a", "2026-10-20T08:00:00.000000Z"),
-            marked_conversation("conv-a", MARKER),
+            conversation_running("conv-a", COMMAND),
         ),
     ]);
     let options = ReadSessionsOptions {
@@ -369,10 +319,10 @@ fn given_runs_when_reading_sessions_should_stamp_each_conversation_and_skip_unch
 fn given_since_when_reading_sessions_should_keep_only_runs_updated_after_it() {
     // Given
     let (reader, _) = reader(vec![
-        marked_run("run-a", "conv-a", MARKER),
+        run_running("run-a", "conv-a", COMMAND),
         (
             run("run-b", "conv-b", "2026-10-25T08:00:00.000000Z"),
-            marked_conversation("conv-b", MARKER),
+            conversation_running("conv-b", COMMAND),
         ),
     ]);
     let options = ReadSessionsOptions {
@@ -519,10 +469,10 @@ fn given_a_directory_of_saved_runs_when_listing_runs_should_read_each_run_and_co
 fn given_until_when_reading_sessions_should_keep_only_runs_updated_up_to_it() {
     // Given
     let (reader, _) = reader(vec![
-        marked_run("run-a", "conv-a", MARKER),
+        run_running("run-a", "conv-a", COMMAND),
         (
             run("run-b", "conv-b", "2026-10-25T08:00:00.000000Z"),
-            marked_conversation("conv-b", MARKER),
+            conversation_running("conv-b", COMMAND),
         ),
     ]);
     let options = ReadSessionsOptions {

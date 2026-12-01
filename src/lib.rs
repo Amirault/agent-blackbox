@@ -1,10 +1,10 @@
-//! agent-blackbox: export every coding-agent conversation tagged with
-//! a `CAPTURE_MARKER` id — from Claude Code, Hermes, Warp or Langfuse — as one
-//! chronological JSONL, or every conversation of a store with `--sessions`.
+//! agent-blackbox: export every coding-agent conversation — from Claude Code,
+//! Hermes, Warp, oz or Langfuse — as one chronological JSONL file each,
+//! narrowed by time range, text or conversation.
 //!
 //! Ports & adapters: [`domain`] holds the pure models and rules, [`usecases`]
-//! the two run modes, [`adapters`] every source and the JSONL sink, [`cli`]
-//! the command line.
+//! the export, [`adapters`] every source and the JSONL store, [`cli`] the
+//! command line.
 
 pub mod adapters;
 pub mod cli;

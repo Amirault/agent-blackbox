@@ -108,45 +108,6 @@ pub fn ansi_wrap(text: &str) -> Vec<u8> {
         .into_bytes()
 }
 
-/// Options of [`seed_marker`].
-pub struct MarkerSeed<'a> {
-    pub capture_id: &'a str,
-    pub label: &'a str,
-    pub conversation_id: &'a str,
-    pub start_ts: &'a str,
-}
-
-/// Seed a marker: a clean no-op in commands + a binding block at the same start_ts.
-pub fn seed_marker(db: &Connection, seed: MarkerSeed<'_>) {
-    let command = format!(": CAPTURE_MARKER v=1 id={} label={}", seed.capture_id, seed.label);
-    db.execute(
-        "INSERT INTO commands (command, start_ts, is_agent_executed, session_id, pwd, git_branch)
-         VALUES (?, ?, 1, 1, '/repo', 'main')",
-        params![command, seed.start_ts],
-    )
-    .expect("insert command");
-    let metadata = format!(
-        "{{\"conversation_id\":\"{}\",\"subagent_task_id\":null}}",
-        seed.conversation_id
-    );
-    db.execute(
-        "INSERT INTO blocks (pane_leaf_uuid, stylized_command, stylized_output, pwd, git_branch, exit_code, did_execute, start_ts, completed_ts, ai_metadata, git_branch_name)
-         VALUES (?, ?, ?, '/repo', 'main', 0, 1, ?, ?, ?, 'main')",
-        params![vec![0u8, 0, 0, 0], ansi_wrap(&command), Vec::<u8>::new(), seed.start_ts, seed.start_ts, metadata],
-    )
-    .expect("insert block");
-}
-
-/// Seed a marker command with NO binding block — the "unbindable" case.
-pub fn seed_unbindable_marker(db: &Connection, capture_id: &str, label: &str, start_ts: &str) {
-    let command = format!(": CAPTURE_MARKER v=1 id={capture_id} label={label}");
-    db.execute(
-        "INSERT INTO commands (command, start_ts, is_agent_executed) VALUES (?, ?, 1)",
-        params![command, start_ts],
-    )
-    .expect("insert command");
-}
-
 /// Options of [`seed_query`]; `None` fields take the original defaults.
 #[derive(Default)]
 pub struct QuerySeed<'a> {

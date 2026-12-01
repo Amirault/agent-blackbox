@@ -15,7 +15,7 @@ use super::fixtures::fixture_db::{
 use super::fixtures::protobuf::encode_string;
 use crate::adapters::session_file_name::session_file_name;
 use crate::adapters::warp_conversation_reader::WarpConversationReader;
-use crate::domain::models::{BundleSource, SessionRunSummary};
+use crate::domain::models::{SessionRunSummary, Source};
 use crate::domain::source_errors::ReadError;
 use crate::js::{Object, Value, json, path};
 use crate::usecases::extract_sessions::{ExtractSessionsOptions, extract_sessions};
@@ -95,7 +95,7 @@ fn reader(db_path: &str) -> WarpConversationReader<FakeSource> {
 
 fn options() -> ExtractSessionsOptions {
     ExtractSessionsOptions {
-        source: BundleSource::Warp,
+        source: Source::Warp,
         since: None,
         until: None,
         grep: None,
@@ -207,8 +207,8 @@ fn write_header_file(file: &str, header: &[(&str, &str)]) -> String {
 // --- §9.21 extractSessions use case — incremental, decay-safe session export ---
 
 #[test]
-fn fresh_out_dir_writes_one_label_free_chronological_file_per_conversation() {
-    // Given — fixture seeded in setup; no CAPTURE_MARKER anywhere
+fn fresh_out_dir_writes_one_chronological_file_per_conversation() {
+    // Given — fixture seeded in setup
     let s = setup();
 
     // When
@@ -232,7 +232,7 @@ fn fresh_out_dir_writes_one_label_free_chronological_file_per_conversation() {
             .ends_with(&path::join(&["sessions", "c1.jsonl"]))
     );
 
-    // line 1 is the session_header; events chronological, seq 1..N, no capture_id/label
+    // line 1 is the session_header; events chronological, seq 1..N
     let c1 = read_session_file(&s.out_dir, "c1");
     assert_eq!(c1.header.get_str("type"), Some("session_header"));
     assert_eq!(c1.header.get_str("conversation_id"), Some("c1"));
@@ -249,8 +249,6 @@ fn fresh_out_dir_writes_one_label_free_chronological_file_per_conversation() {
     let expected_seq: Vec<f64> = (1..=c1.events.len()).map(|i| i as f64).collect();
     assert_eq!(seqs(&c1.events), expected_seq);
     for e in &c1.events {
-        assert!(!e.contains_key("capture_id"));
-        assert!(!e.contains_key("label"));
         assert_eq!(e.get_str("conversation_id"), Some("c1"));
     }
 

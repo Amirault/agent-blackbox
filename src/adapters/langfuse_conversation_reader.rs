@@ -1,49 +1,31 @@
-//! Marker and sessions modes over a Langfuse project, read-only.
+//! Sessions of a Langfuse project, read-only.
 //!
-//! A conversation is the `sessionId` of a trace, else its `traceId`. In marker
-//! mode it binds to a label through an exact marker line run as the `command`
-//! of a `TOOL`/`SPAN` observation named `terminal`, `run_shell_command` or
-//! `Bash`. The client is injected, so the reader never touches the network.
+//! A conversation is the `sessionId` of a trace, else its `traceId`. The
+//! client is injected, so the reader never touches the network.
 
 use std::collections::{HashMap, HashSet};
 
 use super::langfuse_observation_lister::{LangfuseObservation, LangfuseObservationLister, ObservationQuery};
-use crate::domain::capture_marker::{ExactMarker, exact_markers_in_command};
-use crate::domain::merge_bundle::stable_sort_by;
-use crate::domain::models::{BundleSource, EventDraft, EventKind, Label, Role, SessionInfo, SkippedRow};
+use crate::domain::merge_events::stable_sort_by;
+use crate::domain::models::{EventDraft, EventKind, Role, SessionInfo, Source};
 use crate::domain::ordered_map::OrderedMap;
-use crate::domain::ports::{
-    CaptureRead, ConversationReader, ReadSessionsOptions, SessionGather, SessionReader, SessionsRead,
-};
+use crate::domain::ports::{ReadSessionsOptions, SessionGather, SessionReader, SessionsRead};
 use crate::domain::skip_unchanged::should_gather;
 use crate::domain::source_errors::ReadError;
 use crate::domain::stamps::parse_since_utc;
 use crate::js::string::locale_compare;
 use crate::js::{Object, Value, date, json};
 
-const LOOKBACK_MS: f64 = 30.0 * 24.0 * 60.0 * 60.0 * 1000.0;
-const MARKER_TYPES: [&str; 2] = ["TOOL", "SPAN"];
-const MARKER_TOOLS: [&str; 3] = ["terminal", "run_shell_command", "Bash"];
+const TOOL_TYPES: [&str; 2] = ["TOOL", "SPAN"];
+const SHELL_TOOLS: [&str; 3] = ["terminal", "run_shell_command", "Bash"];
 
 pub struct LangfuseConversationReader<C: LangfuseObservationLister> {
     client: C,
-    now: Box<dyn Fn() -> f64>,
 }
 
 impl<C: LangfuseObservationLister> LangfuseConversationReader<C> {
     pub fn new(client: C) -> Self {
-        Self {
-            client,
-            now: Box::new(date::now_ms),
-        }
-    }
-
-    /// A reader with a fixed clock (epoch milliseconds), for tests.
-    pub fn with_now(client: C, now: impl Fn() -> f64 + 'static) -> Self {
-        Self {
-            client,
-            now: Box::new(now),
-        }
+        Self { client }
     }
 
     /// A trace whose root started before the cutoff looks up its root, so it
@@ -117,33 +99,6 @@ impl<C: LangfuseObservationLister> LangfuseConversationReader<C> {
     }
 }
 
-impl<C: LangfuseObservationLister> ConversationReader for LangfuseConversationReader<C> {
-    fn read_capture(&self, capture_id: &str) -> Result<CaptureRead, ReadError> {
-        let from = date::to_iso_string((self.now)() - LOOKBACK_MS).expect("valid date");
-        let observations = self.client.list_observations(&ObservationQuery {
-            from_start_time: Some(from),
-            ..Default::default()
-        })?;
-        let mut skipped = Vec::new();
-        let conversation_of = conversations_of(&observations);
-        let label_by_cid = bind_conversations(&observations, &conversation_of, capture_id, &mut skipped);
-        let bound: Vec<LangfuseObservation> = observations
-            .iter()
-            .filter(|o| label_by_cid.contains_key(&conversation_of(o)))
-            .cloned()
-            .collect();
-        Ok(CaptureRead {
-            source: BundleSource::Langfuse,
-            drafts: drafts_from_observations(&bound, &conversation_of)?,
-            label_by_cid,
-            skipped,
-            unbindable: vec![],
-            collisions: vec![],
-            heuristic_bindings: vec![],
-        })
-    }
-}
-
 impl<C: LangfuseObservationLister> SessionReader for LangfuseConversationReader<C> {
     /// One content-less pass enumerates the conversations active at/after
     /// `--since` (every trace of a session is one group, stamped with the
@@ -186,7 +141,7 @@ impl<C: LangfuseObservationLister> SessionReader for LangfuseConversationReader<
             );
         }
         Ok(SessionsRead {
-            source: BundleSource::Langfuse,
+            source: Source::Langfuse,
             sessions: groups.into_iter().map(|g| g.info).collect(),
             reads,
         })
@@ -278,59 +233,6 @@ fn start_time_ms(o: &Object) -> f64 {
     o.get_str("startTime").map_or(f64::NAN, date::parse)
 }
 
-fn bind_conversations(
-    observations: &[LangfuseObservation],
-    conversation_of: &dyn Fn(&LangfuseObservation) -> String,
-    capture_id: &str,
-    skipped: &mut Vec<SkippedRow>,
-) -> OrderedMap<String, Label> {
-    let mut sorted: Vec<&LangfuseObservation> = observations.iter().collect();
-    stable_sort_by(&mut sorted, |a, b| {
-        let d = start_time_ms(a) - start_time_ms(b);
-        if d < 0.0 {
-            std::cmp::Ordering::Less
-        } else if d > 0.0 {
-            std::cmp::Ordering::Greater
-        } else {
-            std::cmp::Ordering::Equal
-        }
-    });
-    let mut labels_by_cid: OrderedMap<String, Vec<Label>> = OrderedMap::new();
-    for observation in sorted {
-        for marker in markers_of(observation) {
-            if marker.capture_id != capture_id {
-                continue;
-            }
-            let labels = labels_by_cid.entry_or_insert_with(conversation_of(observation), Vec::new);
-            if !labels.contains(&marker.label) {
-                labels.push(marker.label);
-            }
-        }
-    }
-    let mut label_by_cid = OrderedMap::new();
-    for (cid, labels) in labels_by_cid.into_entries() {
-        if labels.len() == 1 {
-            label_by_cid.insert(cid, labels[0].clone());
-        } else {
-            skipped.push(SkippedRow::new(
-                "observations",
-                "same session has markers for multiple labels",
-                format!("{cid}: {}", labels.join(", ")),
-            ));
-        }
-    }
-    label_by_cid
-}
-
-fn markers_of(observation: &Object) -> Vec<ExactMarker> {
-    if !observation.get_str("type").is_some_and(|t| MARKER_TYPES.contains(&t)) {
-        return vec![];
-    }
-    command_of(observation)
-        .map(|c| exact_markers_in_command(&c))
-        .unwrap_or_default()
-}
-
 /// Observations → events: a root observation's input is the `query`, a
 /// `GENERATION` output an `agent_message`, a `TOOL`/`SPAN` input a
 /// `tool_call` and its output a `tool_result` (both carry the observation id as
@@ -408,7 +310,7 @@ fn drafts_from_observations(
             );
             continue;
         }
-        if !kind.is_some_and(|k| MARKER_TYPES.contains(&k)) {
+        if !kind.is_some_and(|k| TOOL_TYPES.contains(&k)) {
             continue;
         }
         let mut tool = Object::new();
@@ -463,7 +365,7 @@ fn is_root(observation: &Object) -> bool {
 /// The shell command of a tool observation whose input is `{"command": "…"}`.
 fn command_of(observation: &Object) -> Option<String> {
     let name = observation.get_str("name").unwrap_or("");
-    if !MARKER_TOOLS.contains(&name) {
+    if !SHELL_TOOLS.contains(&name) {
         return None;
     }
     match parse_json(observation.get("input")?) {

@@ -5,9 +5,6 @@
 
 use rusqlite::{Connection, params};
 
-/// The capture id every Hermes marker test uses.
-pub const SPEC: &str = "2026-07-15-hermes-session-capture-adapter";
-
 const SESSIONS_TABLE: &str = "
 CREATE TABLE sessions (
   id TEXT PRIMARY KEY,
@@ -52,7 +49,7 @@ CREATE TABLE messages (
 );
 ";
 
-/// The marker-mode fixture DB (with `messages.reasoning_content`), in `journal_mode`.
+/// The full fixture DB (with `messages.reasoning_content`), in `journal_mode`.
 pub fn create_hermes_db(db_path: &str, journal_mode: &str) -> Connection {
     let db = Connection::open(db_path).expect("open Hermes fixture");
     let _: String = db
@@ -187,10 +184,6 @@ pub fn calls(items: &[String]) -> String {
     format!("[{}]", items.join(","))
 }
 
-pub fn marker(label: &str) -> String {
-    format!(": CAPTURE_MARKER v=1 id={SPEC} label={label}")
-}
-
 pub fn seed_tool_calls(db: &Connection, session_id: &str, timestamp: f64, calls_json: &str, content: Option<&str>) {
     insert_message(
         db,
@@ -200,15 +193,6 @@ pub fn seed_tool_calls(db: &Connection, session_id: &str, timestamp: f64, calls_
             ..MessageOptions::new(session_id, "assistant", timestamp)
         },
     );
-}
-
-pub fn seed_marker_named(db: &Connection, session_id: &str, label: &str, timestamp: f64, name: &str) {
-    let call = tool_call(&format!("{session_id}-{label}"), name, &command_args(&marker(label)));
-    seed_tool_calls(db, session_id, timestamp, &calls(&[call]), None);
-}
-
-pub fn seed_marker(db: &Connection, session_id: &str, label: &str, timestamp: f64) {
-    seed_marker_named(db, session_id, label, timestamp, "terminal");
 }
 
 pub fn seed_text(db: &Connection, session_id: &str, content: &str, timestamp: f64) {
@@ -221,7 +205,7 @@ pub fn seed_text(db: &Connection, session_id: &str, content: &str, timestamp: f6
     );
 }
 
-// --- Session mode (`--sessions`) ---------------------------------------------
+// --- Session export --------------------------------------------------------------
 
 /// Epoch seconds (Hermes' `timestamp`/`started_at` scale) of an ISO-8601 UTC instant.
 pub fn at(iso: &str) -> f64 {

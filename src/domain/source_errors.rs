@@ -6,7 +6,7 @@ use std::fmt;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReadError {
     /// The source could not be read at all (access refused, server error,
-    /// unreachable). A stored bundle must not mask it: the use cases rethrow it
+    /// unreachable). A stored session must not mask it: the use cases rethrow it
     /// instead of degrading to stored-only, so nothing is rewritten and the CLI
     /// exits 1. The message never carries a secret.
     SourceAccess(String),

@@ -9,7 +9,7 @@ use super::hermes_fixture::{
 };
 use crate::adapters::hermes_conversation_reader::HermesConversationReader;
 use crate::adapters::jsonl_session_store::JsonlSessionStore;
-use crate::domain::models::{BundleSource, SessionHeader, SessionInfo};
+use crate::domain::models::{SessionHeader, SessionInfo, Source};
 use crate::domain::ordered_map::OrderedMap;
 use crate::domain::ports::{ReadSessionsOptions, SessionReader, SessionsRead};
 use crate::js::path;
@@ -84,7 +84,7 @@ fn given_a_root_its_compression_continuation_and_a_branch_child_when_read_sessio
         .expect("read sessions");
 
     // Then
-    assert_eq!(read.source, BundleSource::Hermes);
+    assert_eq!(read.source, Source::Hermes);
     assert_eq!(
         read.sessions,
         vec![
@@ -113,7 +113,7 @@ fn given_a_root_its_compression_continuation_and_a_branch_child_when_read_sessio
 
 fn options() -> ExtractSessionsOptions {
     ExtractSessionsOptions {
-        source: BundleSource::Hermes,
+        source: Source::Hermes,
         since: None,
         until: None,
         grep: None,
@@ -327,7 +327,7 @@ fn given_two_sessions_when_read_sessions_with_conversation_then_exactly_that_ses
         "hermes-0412".to_string(),
         SessionHeader::fresh(
             "hermes-0412",
-            BundleSource::Hermes,
+            Source::Hermes,
             Some("2026-09-28T16:00:00.000Z"),
             "2026-10-01T00:00:00.000Z",
         ),

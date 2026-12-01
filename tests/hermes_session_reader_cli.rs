@@ -15,7 +15,7 @@ use hermes_fixture::{BRANCH_ID, ROOT_ID, seed_example3};
 use {adapters as _, domain as _, js as _};
 
 #[test]
-fn given_example3_on_disk_when_the_cli_reruns_sessions_source_hermes_then_both_exit_0_and_rerun_prints_2_unchanged() {
+fn given_example3_on_disk_when_the_cli_reruns_source_hermes_then_both_exit_0_and_rerun_prints_2_unchanged() {
     // Given
     let temp = TempDir::new("wa-hermes-sessions-");
     let db_path = temp.join("state.db");
@@ -25,15 +25,7 @@ fn given_example3_on_disk_when_the_cli_reruns_sessions_source_hermes_then_both_e
     seed_example3(&db_path);
     let run = || {
         common::run_cli(
-            &[
-                "--sessions",
-                "--source",
-                "hermes",
-                "--hermes-db-path",
-                &db_path,
-                "--out",
-                &out_dir,
-            ],
+            &["--source", "hermes", "--hermes-db-path", &db_path, "--out", &out_dir],
             &temp.path(),
             &[("HOME", &home)],
         )

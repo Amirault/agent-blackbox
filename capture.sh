@@ -1,19 +1,17 @@
 #!/usr/bin/env bash
 # capture.sh — run agent-blackbox from any directory of your project.
 #
-# Usage: capture.sh --id <capture-id> --source warp|claude-code|hermes|langfuse|oz [cli flags...]
-#        capture.sh --sessions --source warp|claude-code|hermes|langfuse|oz [cli flags...]
+# Usage: capture.sh --source warp|claude-code|hermes|langfuse|oz [cli flags...]
 #
 # - Runs the CLI from the caller's working directory, so relative paths resolve
 #   relative to YOUR project, not to this tool.
 # - Builds the release binary on first use (and again after the sources change); needs only
 #   `cargo` on PATH. A binary installed with `cargo install --path .` is used when no cargo is found.
 # - Defaults --out to <project>/.agent-captures, where <project> is the MAIN git checkout of
-#   the caller's repository: a capture made in a disposable git worktree survives its removal
+#   the caller's repository: an export made in a disposable git worktree survives its removal
 #   (the decay-safe merge reads that store). Outside git, ./.agent-captures is used.
-#   --source langfuse and --source oz use their langfuse/ and oz/ sub-stores, so an id keeps
-#   one bundle per source (and --sessions files land in <sub-store>/sessions/). An explicit
-#   --out wins.
+#   --source langfuse and --source oz use their langfuse/ and oz/ sub-stores (files land in
+#   <sub-store>/sessions/). An explicit --out wins.
 # - Set AGENT_BLACKBOX_CARGO_RUNNER (e.g. "mise exec rust@1.99.1 --") to run cargo through a
 #   version manager, or AGENT_BLACKBOX_BIN to use a prebuilt binary.
 set -euo pipefail
