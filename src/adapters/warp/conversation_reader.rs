@@ -99,7 +99,7 @@ fn enumerate_sessions(db: &ReadableDb) -> Result<Vec<SessionInfo>, ReadError> {
        trail AS (
          SELECT conversation_id, MAX(start_ts) AS last_modified
            FROM (
-             SELECT conversation_id, start_ts FROM ai_queries
+             SELECT conversation_id, start_ts FROM ai_queries WHERE trim(input) != '[]'
              UNION ALL
              SELECT CASE WHEN json_valid(ai_metadata) THEN json_extract(ai_metadata, '$.conversation_id') END,
                     start_ts
