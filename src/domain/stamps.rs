@@ -81,25 +81,37 @@ fn has_zone_suffix(value: &str) -> bool {
 /// Parse a `--since` value (ISO-8601 date or datetime) as UTC epoch
 /// milliseconds; `None` when unparseable (a CLI usage error).
 ///
-/// A bare date means midnight UTC — and, as in the original tool, a bare date
-/// that is not a real date (`2026-13-01`) is not rejected but yields `NaN`,
-/// which no stamp passes. A datetime without a zone suffix is read as UTC;
-/// `Z` and `±HH:MM` suffixes are honored.
+/// A bare date means midnight UTC; a day that does not exist (`2026-11-31`)
+/// is rejected. A datetime may use `T` or a space; without a zone suffix it is
+/// read as UTC; `Z` and `±HH:MM` suffixes are honored.
 pub fn parse_since_utc(value: &str) -> Option<f64> {
-    if is_date_only(value.as_bytes()) {
-        return Some(date::parse(&format!("{value}T00:00:00.000Z")));
-    }
-    let b = value.as_bytes();
-    if !(b.len() >= 11 && is_date_only(&b[..10]) && b[10] == b'T') {
+    let value = value.replacen(' ', "T", 1);
+    let date_part = value.get(..10)?;
+    if !is_real_calendar_date(date_part) {
         return None;
     }
-    let with_zone = if has_zone_suffix(value) {
-        value.to_string()
+    if value.len() == 10 {
+        return Some(date::parse(&format!("{value}T00:00:00.000Z")));
+    }
+    if value.as_bytes().get(10) != Some(&b'T') {
+        return None;
+    }
+    let with_zone = if has_zone_suffix(&value) {
+        value.clone()
     } else {
         format!("{value}Z")
     };
     let epoch = date::parse(&with_zone);
     if epoch.is_nan() { None } else { Some(epoch) }
+}
+
+/// `YYYY-MM-DD` naming a day that exists (no 2026-11-31, no month 13).
+fn is_real_calendar_date(text: &str) -> bool {
+    if !is_date_only(text.as_bytes()) {
+        return false;
+    }
+    let midnight = date::parse(&format!("{text}T00:00:00.000Z"));
+    date::to_iso_string(midnight).is_some_and(|iso| iso.starts_with(text))
 }
 
 const DAY_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
