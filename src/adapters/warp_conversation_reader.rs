@@ -12,13 +12,20 @@ use super::sqlite_readable_db::ReadableDb;
 use crate::domain::models::{BundleSource, SeedConfidence, SeedStatus, SessionInfo};
 use crate::domain::ordered_map::OrderedMap;
 use crate::domain::ports::{
-    CaptureRead, ConversationReader, ConversationSource, ReadSessionsOptions, SessionGather, SessionReader,
-    SessionsRead,
+    CaptureRead, ConversationReader, ReadSessionsOptions, SessionGather, SessionReader, SessionsRead,
 };
 use crate::domain::skip_unchanged::should_gather;
 use crate::domain::source_errors::ReadError;
 use crate::domain::stamps::parse_stamp_utc;
 use crate::js::spread_push;
+
+/// Warp snapshot port: owns the live Warp DB and hands out a read-only snapshot to run
+/// work against. The snapshot is ephemeral and deleted once `f` returns.
+pub trait ConversationSource {
+    fn with_snapshot<T>(&self, f: impl FnOnce(&ReadableDb) -> Result<T, ReadError>) -> Result<T, ReadError>;
+    /// Resolve the live DB path or fail with a clear error listing probed paths.
+    fn resolve_live_db_path(&self) -> Result<String, ReadError>;
+}
 
 pub struct WarpConversationReader<S: ConversationSource> {
     source: S,

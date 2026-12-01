@@ -1,18 +1,9 @@
-//! Ports: what the use cases need from a source, a sink and a SQLite snapshot.
+//! Ports: what the use cases need from a source.
 
 use super::models::{BundleSource, EventDraft, Label, SeedMatch, SessionHeader, SessionInfo, SkippedRow};
 use super::ordered_map::OrderedMap;
 use super::source_errors::ReadError;
 use super::stamps::{parse_since_utc, parse_until_utc};
-use crate::adapters::sqlite_readable_db::ReadableDb;
-
-/// Source port: owns the live Warp DB and hands out a read-only snapshot to run
-/// work against. The snapshot is ephemeral and deleted once `f` returns.
-pub trait ConversationSource {
-    fn with_snapshot<T>(&self, f: impl FnOnce(&ReadableDb) -> Result<T, ReadError>) -> Result<T, ReadError>;
-    /// Resolve the live DB path or fail with a clear error listing probed paths.
-    fn resolve_live_db_path(&self) -> Result<String, ReadError>;
-}
 
 /// What a [`ConversationReader`] returns for one capture id.
 ///
