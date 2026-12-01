@@ -295,6 +295,7 @@ a marker was found but its binding block is gone — Warp can evict blocks rows 
 | `--sessions`              | Session mode: export every conversation, no marker — see [Session mode](#session-mode).                                    |
 | `--since <ISO-8601>`     | Session mode only: only conversations whose last activity is at/after the cutoff.                                        |
 | `--until <ISO-8601>`     | Session mode only: only conversations whose last activity is at/before it; a bare date includes that whole day.          |
+| `--grep <text>`          | Session mode only: only sessions with an event whose content contains the text, ignoring case.                           |
 | `--conversation <cid>`   | Session mode only: export exactly one conversation (debugging).                                                          |
 | `-h, --help`              | Print usage.                                                                                                               |
 
@@ -317,6 +318,7 @@ agent-blackbox --sessions --source warp --out /tmp/sessions --db-path /path/to/w
 # recent conversations only, or exactly one
 agent-blackbox --sessions --source warp --since 2026-07-01
 agent-blackbox --sessions --source warp --since 2026-07-01 --until 2026-07-31   # July only
+agent-blackbox --sessions --source claude-code --grep "checkout bug"            # only sessions mentioning it
 agent-blackbox --sessions --source warp --conversation <cid>
 ```
 
@@ -425,8 +427,8 @@ per line, never as bare counts.
 | Code | Meaning |
 | ---- | ------- |
 | `0`  | At least one session written, or everything already up to date. |
-| `1`  | Zero sessions enumerated (`--since` too recent, `--until` too early, unknown `--conversation`), or a read/guard failure (a Langfuse API failure included; stored files untouched). |
-| `2`  | Usage error (`--id` with `--sessions`; `--since`/`--until`/`--conversation` without `--sessions`; unparseable `--since` or `--until`), or missing Langfuse credentials. |
+| `1`  | Zero sessions enumerated (`--since` too recent, `--until` too early, unknown `--conversation`) or none matching `--grep`, or a read/guard failure (a Langfuse API failure included; stored files untouched). |
+| `2`  | Usage error (`--id` with `--sessions`; `--since`/`--until`/`--grep`/`--conversation` without `--sessions`; unparseable `--since` or `--until`; empty `--grep`), or missing Langfuse credentials. |
 
 ### Session limitations
 

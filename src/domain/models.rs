@@ -292,6 +292,10 @@ pub struct SessionRunSummary {
     pub until: Option<String>,
     /// Raw `--conversation` value, when given.
     pub conversation: Option<String>,
+    /// Raw `--grep` value, when given.
+    pub grep: Option<String>,
+    /// Enumerated conversations left out because no event contains `--grep`.
+    pub unmatched: Vec<String>,
     /// Sessions enumerated in this run, after the --since/--until/--conversation filters.
     pub enumerated: usize,
     /// Sessions written or rewritten this run, in write order.

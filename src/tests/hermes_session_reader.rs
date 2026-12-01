@@ -116,6 +116,7 @@ fn options(out_dir: &str) -> ExtractSessionsOptions {
         source: BundleSource::Hermes,
         since: None,
         until: None,
+        grep: None,
         conversation: None,
         no_merge: false,
     }

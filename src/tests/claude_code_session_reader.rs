@@ -115,6 +115,7 @@ fn session_options(out_dir: &str) -> ExtractSessionsOptions {
         source: BundleSource::ClaudeCode,
         since: Some("2026-10-01".to_string()),
         until: None,
+        grep: None,
         conversation: None,
         no_merge: false,
     }

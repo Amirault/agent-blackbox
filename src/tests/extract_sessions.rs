@@ -98,6 +98,7 @@ fn options(out_dir: &str) -> ExtractSessionsOptions {
         source: BundleSource::Warp,
         since: None,
         until: None,
+        grep: None,
         conversation: None,
         no_merge: false,
     }
@@ -599,4 +600,45 @@ fn conversation_id_with_path_separators_is_sanitized_into_sessions_dir() {
             .get_str("conversation_id"),
         Some(evil_cid)
     );
+}
+
+#[test]
+fn grep_writes_only_the_sessions_whose_events_contain_the_text_ignoring_case() {
+    // Given
+    let s = setup();
+
+    // When
+    let summary = run(
+        &reader(&s.db_path),
+        ExtractSessionsOptions {
+            grep: Some("LOGIN".to_string()),
+            ..options(&s.out_dir)
+        },
+    );
+
+    // Then
+    assert_eq!(written_ids(&summary), owned(&["c1"]));
+    assert_eq!(sorted(summary.unmatched.clone()), owned(&["c2", "c3"]));
+    assert_eq!(sorted_dir(&sessions_dir_of(&s.out_dir)), owned(&["c1.jsonl"]));
+}
+
+#[test]
+fn grep_matches_unchanged_sessions_against_their_stored_file() {
+    // Given
+    let s = setup();
+    run(&reader(&s.db_path), options(&s.out_dir));
+
+    // When
+    let summary = run(
+        &reader(&s.db_path),
+        ExtractSessionsOptions {
+            grep: Some("second".to_string()),
+            ..options(&s.out_dir)
+        },
+    );
+
+    // Then
+    assert!(summary.written.is_empty());
+    assert_eq!(summary.unchanged, owned(&["c2"]));
+    assert_eq!(sorted(summary.unmatched.clone()), owned(&["c1", "c3"]));
 }
