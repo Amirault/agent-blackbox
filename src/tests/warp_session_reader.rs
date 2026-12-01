@@ -272,3 +272,21 @@ fn conversations_left_only_in_ai_queries_or_blocks_are_enumerated_and_gathered()
         .collect();
     assert_eq!(cmd_kinds, vec![EventKind::Command]);
 }
+
+#[test]
+fn a_dropped_conversation_with_only_empty_exchanges_is_not_enumerated() {
+    // Given — no prompt, no command left: nothing to export
+    let (_tmp, db_path, db) = setup();
+    db.execute(
+        "INSERT INTO ai_queries (exchange_id, conversation_id, start_ts, input, working_directory, output_status, model_id)
+       VALUES ('ex-1', 'c-empty', '2026-06-12 09:00:00.000000', '[]', '/repo', 'Completed', 'm')",
+        [],
+    )
+    .expect("insert");
+
+    // When
+    let read = read_sessions(&db_path, ReadSessionsOptions::default());
+
+    // Then
+    assert!(session_ids(&read).is_empty());
+}

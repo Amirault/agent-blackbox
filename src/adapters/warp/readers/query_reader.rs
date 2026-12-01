@@ -34,6 +34,9 @@ pub fn read_queries(db: &ReadableDb, conversation_ids: &[String]) -> Result<Read
     let mut result = ReaderResult::default();
     for row in rows {
         let input = row.get("input").text().unwrap_or_else(|| "null".to_string());
+        if is_follow_up_exchange(&input) {
+            continue;
+        }
         let text = match parse_query_input(&input) {
             Ok(text) => text,
             Err(error) => {
@@ -67,4 +70,9 @@ pub fn read_queries(db: &ReadableDb, conversation_ids: &[String]) -> Result<Read
         });
     }
     Ok(result)
+}
+
+/// An exchange the agent opened on its own: Warp stores it with no user input.
+fn is_follow_up_exchange(input: &str) -> bool {
+    input.trim() == "[]"
 }

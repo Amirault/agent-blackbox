@@ -71,6 +71,25 @@ fn query_text_yields_a_user_query_event_with_cwd_git_and_model_metadata() {
 }
 
 #[test]
+fn an_exchange_without_user_input_is_not_a_query_nor_a_skipped_row() {
+    // Given — Warp records agent follow-up exchanges with an empty input list
+    let (_tmp, db_path, db) = setup();
+    db.execute(
+        "INSERT INTO ai_queries (exchange_id, conversation_id, start_ts, input, working_directory, output_status, model_id)
+       VALUES (?, ?, ?, '[]', ?, 'Completed', ?)",
+        rusqlite::params!["ex-follow-up", CID, "2026-06-30 10:00:00.000000", "/repo", "m"],
+    )
+    .expect("insert");
+
+    // When
+    let result = read_queries(&readable(&db_path), &ids()).expect("read");
+
+    // Then
+    assert!(result.drafts.is_empty());
+    assert!(result.skipped.is_empty(), "{:?}", result.skipped);
+}
+
+#[test]
 fn query_input_failing_the_schema_is_skipped_and_extraction_continues() {
     // Given — a malformed input row plus a valid one
     let (_tmp, db_path, db) = setup();
