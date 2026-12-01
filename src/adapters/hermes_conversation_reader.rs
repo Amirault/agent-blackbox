@@ -387,6 +387,7 @@ fn gather_group(
         drafts,
         skipped,
         last_modified: group.info.last_modified.clone(),
+        user: None,
     })
 }
 

@@ -382,7 +382,8 @@ Line 1 is a `session_header`:
 `last_modified` is the source-native last-activity stamp — for Warp the `MAX` of
 `agent_conversations.last_modified_at` and `agent_tasks.last_modified_at`,
 durable tables that do not evict, so a conversation present only in
-`agent_tasks` is listed too. Every subsequent line is a session event: the same
+`agent_tasks` is listed too. `user` is added only when the source records who
+ran the session (Langfuse `userId`). Every subsequent line is a session event: the same
 event shape as the bundle format minus `capture_id`/`label`, with a per-session
 `seq`:
 

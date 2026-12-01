@@ -183,6 +183,15 @@ impl SessionHeader {
             raw,
         }
     }
+
+    /// The same header recording who ran the session, when the source says so.
+    #[must_use]
+    pub fn with_user(mut self, user: Option<&str>) -> Self {
+        if let Some(user) = user {
+            self.raw.insert("user", user);
+        }
+        self
+    }
 }
 
 /// A stored session file: its header (line 1) plus its events (lines 2..N).

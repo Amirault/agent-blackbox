@@ -88,6 +88,10 @@ impl<C: LangfuseObservationLister> LangfuseConversationReader<C> {
             drafts: drafts_from_observations(&observations, &|_| cid.clone())?,
             skipped: vec![],
             last_modified: group.info.last_modified.clone(),
+            user: observations
+                .iter()
+                .find_map(|o| truthy_str(o, "userId"))
+                .map(str::to_string),
         })
     }
 
