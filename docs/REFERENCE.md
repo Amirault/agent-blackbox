@@ -87,13 +87,21 @@ What one conversation holds, per source:
 - **Oz** — one run's conversation, stamped with the run's `updated_at`.
 - **Warp** — one `conversation_id`; subagent tasks and blocks share it. The stamp
   is the `MAX` of `agent_conversations.last_modified_at` and
-  `agent_tasks.last_modified_at`, durable tables that do not evict.
+  `agent_tasks.last_modified_at`. Warp keeps only its latest conversations in
+  those two tables (200 on a real store); an older conversation whose prompts or
+  commands are still in `ai_queries` / `blocks` is exported too, stamped with
+  their latest `start_ts`.
+- **Claude Code, forked transcripts** — a record belongs to the conversation of
+  its own `sessionId`. A transcript forked from another session holds lines of
+  that other session, which go to its file: the fork's own file can then hold
+  only a header, or a `tool_result` whose call is in the other file.
 
 ### Safety
 
-The live Warp DB is opened **read-only** and never written. All work runs against a
-`VACUUM INTO` snapshot (committed WAL pages included) that is itself opened
-read-only and deleted when the run finishes.
+The live Warp DB is opened **read-only**: no row is ever written. All work runs
+against a `VACUUM INTO` snapshot (committed WAL pages included) that is itself
+opened read-only and deleted when the run finishes. As with any reader of a
+WAL-mode SQLite database, SQLite may touch the mtime of Warp's `-shm` file.
 
 The Hermes DB is opened directly with SQLite `readonly` + `fileMustExist` inside
 one deferred read transaction, so lineage resolution and message reads see one
@@ -194,7 +202,10 @@ wrote out/sessions/<cid>.jsonl (42 events)
 ```
 
 With `--grep`, the tally adds `N not matching --grep <text>`. Guard warnings and skipped
-rows are reported one per line under `warnings:`, never as bare counts.
+rows are reported one per line under `warnings:`, never as bare counts; a skipped
+row does not fail the run. Written files and the tally go to stdout; warnings,
+errors and the "nothing written" reasons go to stderr; `-h` prints the usage to
+stdout.
 
 ### CLI flags
 
@@ -247,7 +258,8 @@ Re-runs are incremental:
 Guards: a corrupt session file, a header-vs-filename conversation mismatch, or a
 file of another source for a conversation this run gathers fails the run loudly
 (nothing overwritten) unless `--no-merge` downgrades each violation to a warning
-and replaces the file. The local sources share `sessions/`: a file of another
+and replaces the file. `--no-merge` never reads a stored file's events, so a
+corrupt event line is replaced without a warning. The local sources share `sessions/`: a file of another
 source is otherwise left untouched.
 
 ---
@@ -265,7 +277,7 @@ file ends with a trailing newline.
   "type": "session_header",
   "conversation_id": "…",
   "source": "warp",
-  "last_modified": "2026-06-30 10:30:00.000000",
+  "last_modified": "2026-06-30 10:30:22",
   "extracted_at": "2026-06-30T10:45:00.000Z"
 }
 ```
@@ -293,12 +305,19 @@ Fields:
   the conversation keeps its original message order.
 - `role` — `user` | `assistant` | `tool`.
 - `kind` — `query` | `agent_message` | `command` | `tool_call` | `tool_result`.
-- `meta` — kind-specific: `field_path`, `exit_code`, `git_branch`, `cwd`, `model`,
-  `block_id`, `exchange_id`, `task_id`, `task_event_index`, `subagent_task_id`,
-  `repeat`, `truncated`, `original_len`, `confidence`, `message_kind`, `tool`,
-  `tool_call_id`, `fields`, `skills`, `merged_count`, `message_id`,
-  `message_event_index`, `active`, `compacted`, `session_source`, `run_id`,
-  `usage` (see Schema-aware field paths below).
+- `meta` — source- and kind-specific. Every source pairs a `tool_call` with its
+  `tool_result` through `meta.tool_call_id`, and names the tool in `meta.tool`.
+  Other keys: `output` and `exit_code` (Warp commands), `cwd`, `git_branch`,
+  `model`, `exchange_id`, `block_id`, `task_id`, `task_event_index`,
+  `subagent_task_id`, `field_path`, `message_kind`, `fields`, `skills`, `repeat`,
+  `merged_count`, `truncated`, `original_len`, `confidence` (Warp agent
+  messages); `source_file`, `source_line`, `uuid`, `parent_uuid`,
+  `is_sidechain`, `claude_version`, `input` (Claude Code); `message_id`,
+  `message_event_index`, `active`, `compacted` (Hermes); `session_source`
+  (Langfuse); `run_id`, `usage` (oz).
+- Content is kept whole: prompts, tool inputs, tool results and command outputs
+  are never truncated. Only Warp agent messages (see Compaction) and oz values
+  over 2,000 characters are shortened, with the original length noted.
 
 ### Compaction (`agent_message` events)
 
@@ -439,8 +458,14 @@ Given/When/Then.
 - **Warp task events carry `last_modified_at` as `ts`** — the protobuf walk has
   no per-message timestamp yet, so a conversation's agent messages keep their
   source order under the causal sort.
-- Warp enumeration uses only the durable `agent_conversations`/`agent_tasks`
-  tables, so a conversation evicted from both is no longer enumerated — but its
+- A Warp conversation evicted from every table (`agent_conversations`,
+  `agent_tasks`, `ai_queries`, `blocks`) is no longer enumerated — but its
   exported file is never deleted.
+- **Without the generated Warp schema** (see Develop), Warp agent messages keep
+  numbered field paths and no `message_kind` / `tool`: tool calls and results
+  stay `agent_message` events and streamed deltas are not collapsed.
+- **Memory grows with the store**: the changed conversations of a run are held
+  in memory until written (about 2.9 GB peak for a 3.6 GB Claude Code store on
+  a first export; a re-run with few changes stays small).
 - **`did_execute`** (blocks) is read but not currently emitted in event `meta`.
 - Warp default DB discovery is macOS-specific.
