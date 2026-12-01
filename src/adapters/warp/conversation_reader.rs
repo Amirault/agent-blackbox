@@ -34,7 +34,7 @@ impl<S: ConversationSource> WarpConversationReader<S> {
 }
 
 impl<S: ConversationSource> SessionReader for WarpConversationReader<S> {
-    /// Enumerate every conversation (durable tables only) and gather events
+    /// Enumerate every conversation and gather events
     /// for the ones that changed — all inside ONE snapshot.
     fn read_sessions(&self, options: &ReadSessionsOptions) -> Result<SessionsRead, ReadError> {
         self.source.with_snapshot(|db| {
@@ -80,19 +80,41 @@ impl<S: ConversationSource> SessionReader for WarpConversationReader<S> {
     }
 }
 
-/// Every conversation with its last-activity stamp: the MAX over the durable
-/// `agent_conversations`/`agent_tasks` tables. Stamped sessions by stamp
-/// (tiebreak on id), then unstamped ones.
+/// Every conversation with its last-activity stamp: the MAX over the
+/// `agent_conversations`/`agent_tasks` tables, else — for a conversation Warp
+/// has dropped from them — the latest `start_ts` of its prompts and commands,
+/// so no exported history is left behind. Stamped sessions by stamp (tiebreak
+/// on id), then unstamped ones.
 fn enumerate_sessions(db: &ReadableDb) -> Result<Vec<SessionInfo>, ReadError> {
     let rows = db.all(
-        "SELECT conversation_id, MAX(last_modified_at) AS last_modified
-       FROM (
-         SELECT conversation_id, last_modified_at FROM agent_conversations
-         UNION ALL
-         SELECT conversation_id, last_modified_at FROM agent_tasks
+        "WITH agent AS (
+         SELECT conversation_id, MAX(last_modified_at) AS last_modified
+           FROM (
+             SELECT conversation_id, last_modified_at FROM agent_conversations
+             UNION ALL
+             SELECT conversation_id, last_modified_at FROM agent_tasks
+           )
+          GROUP BY conversation_id
+       ),
+       trail AS (
+         SELECT conversation_id, MAX(start_ts) AS last_modified
+           FROM (
+             SELECT conversation_id, start_ts FROM ai_queries
+             UNION ALL
+             SELECT CASE WHEN json_valid(ai_metadata) THEN json_extract(ai_metadata, '$.conversation_id') END,
+                    start_ts
+               FROM blocks
+           )
+          WHERE conversation_id IS NOT NULL AND conversation_id != ''
+            AND conversation_id NOT IN (SELECT conversation_id FROM agent)
+          GROUP BY conversation_id
        )
-      GROUP BY conversation_id
-      ORDER BY (last_modified IS NULL), last_modified, conversation_id",
+     SELECT conversation_id, last_modified FROM (
+       SELECT conversation_id, last_modified FROM agent
+       UNION ALL
+       SELECT conversation_id, last_modified FROM trail
+     )
+     ORDER BY (last_modified IS NULL), last_modified, conversation_id",
         &[],
     )?;
     Ok(rows
