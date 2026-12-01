@@ -90,7 +90,8 @@ pub fn extract_sessions(
         }
         let extracted_at = date::to_iso_string(date::now_ms()).expect("valid date");
         built.push((
-            SessionHeader::fresh(cid, source, gather.last_modified.as_deref(), &extracted_at),
+            SessionHeader::fresh(cid, source, gather.last_modified.as_deref(), &extracted_at)
+                .with_user(gather.user.as_deref()),
             events,
         ));
         skipped_rows.extend(gather.skipped.iter().cloned());

@@ -56,6 +56,8 @@ pub struct SessionGather {
     pub skipped: Vec<SkippedRow>,
     /// The conversation's fresh source-native stamp (recorded in the header).
     pub last_modified: Option<String>,
+    /// Who ran the conversation, when the source records it (Langfuse `userId`).
+    pub user: Option<String>,
 }
 
 /// What [`SessionReader::read_sessions`] returns for the whole run.

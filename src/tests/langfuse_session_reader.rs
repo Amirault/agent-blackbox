@@ -603,3 +603,55 @@ fn extract_sessions_rerun_reports_the_exported_session_unchanged_without_fetchin
         ]
     );
 }
+
+fn session_run_by(user: &str) -> Vec<LangfuseObservation> {
+    vec![trace_root(
+        "ci run",
+        &[
+            ("id", s("obs-ci")),
+            ("traceId", s("tr-ci")),
+            ("sessionId", s("ci-session")),
+            ("startTime", s("2026-11-02T00:25:53.000Z")),
+            ("updatedAt", s("2026-11-02T00:25:53.000Z")),
+            ("userId", s(user)),
+        ],
+    )]
+}
+
+fn header_of_session_run_by(user: &str) -> Object {
+    let out_dir = TempDir::new("lf-user-");
+    let (reader, _) = create_reader(session_run_by(user));
+    extract_sessions(
+        &reader,
+        ExtractSessionsOptions {
+            out_dir: out_dir.path(),
+            source: BundleSource::Langfuse,
+            since: None,
+            conversation: None,
+            no_merge: false,
+        },
+    )
+    .expect("extract sessions");
+    let file = path::join(&[&out_dir.path(), "sessions", "ci-session.jsonl"]);
+    let text = std::fs::read_to_string(&file).expect("session file");
+    let header = json::parse(text.split('\n').next().expect("header line")).expect("header JSON");
+    header.as_object().expect("header object").clone()
+}
+
+#[test]
+fn extract_sessions_records_the_langfuse_user_in_the_session_header() {
+    // Given / When
+    let header = header_of_session_run_by("ci-evaluation");
+
+    // Then
+    assert_eq!(header.get_str("user"), Some("ci-evaluation"));
+}
+
+#[test]
+fn extract_sessions_writes_no_user_when_the_langfuse_session_has_none() {
+    // Given / When
+    let header = header_of_session_run_by("");
+
+    // Then
+    assert_eq!(header.get("user"), None);
+}

@@ -206,6 +206,7 @@ fn gather_session(session: &SessionFiles, root_dir: &str) -> Result<SessionGathe
         drafts,
         skipped,
         last_modified: session.info.last_modified.clone(),
+        user: None,
     })
 }
 

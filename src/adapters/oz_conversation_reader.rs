@@ -123,6 +123,7 @@ impl<S: OzRunStore> SessionReader for OzConversationReader<S> {
                         drafts: drafts_from_run(&run, &conversation),
                         skipped: std::mem::take(&mut skipped),
                         last_modified: info.last_modified.clone(),
+                        user: None,
                     },
                 );
             }

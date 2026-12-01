@@ -123,6 +123,7 @@ impl<S: ConversationSource> SessionReader for WarpConversationReader<S> {
                         drafts,
                         skipped,
                         last_modified: info.last_modified.clone(),
+                        user: None,
                     },
                 );
             }
