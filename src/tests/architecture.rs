@@ -9,7 +9,8 @@ const OUTER_LAYERS: [&str; 4] = [
     "crate::format_run_report",
     "crate::usecases",
 ];
-const IO_CRATES: [&str; 2] = ["rusqlite", "ureq"];
+/// I/O crates and the wall clock: inner layers receive them as inputs.
+const IO_CRATES: [&str; 3] = ["rusqlite", "ureq", "now_ms"];
 
 fn rust_files(dir: &Path) -> Vec<(String, String)> {
     let mut files = Vec::new();
@@ -52,13 +53,19 @@ fn domain_depends_on_no_outer_layer_and_no_io_crate() {
 }
 
 #[test]
-fn use_cases_reach_sources_and_stores_only_through_ports() {
+fn use_cases_reach_sources_stores_and_the_clock_only_through_their_inputs() {
     // Given
-    let forbidden: Vec<&str> = ["crate::adapters", "crate::cli", "crate::format_run_report", "std::fs"]
-        .iter()
-        .chain(IO_CRATES.iter())
-        .copied()
-        .collect();
+    let forbidden: Vec<&str> = [
+        "crate::adapters",
+        "crate::cli",
+        "crate::format_run_report",
+        "std::fs",
+        "now_ms",
+    ]
+    .iter()
+    .chain(IO_CRATES.iter())
+    .copied()
+    .collect();
 
     // When
     let found = violations("usecases", &forbidden);

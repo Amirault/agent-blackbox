@@ -93,6 +93,8 @@ fn reader(db_path: &str) -> WarpConversationReader<FakeSource> {
     WarpConversationReader::new(fake_source(db_path))
 }
 
+const EXTRACTED_AT: &str = "2026-12-01T09:30:00.000Z";
+
 fn options() -> ExtractSessionsOptions {
     ExtractSessionsOptions {
         source: Source::Warp,
@@ -101,6 +103,7 @@ fn options() -> ExtractSessionsOptions {
         grep: None,
         conversation: None,
         no_merge: false,
+        extracted_at: EXTRACTED_AT.to_string(),
     }
 }
 
@@ -184,16 +187,6 @@ fn seqs(events: &[Object]) -> Vec<f64> {
         .collect()
 }
 
-fn is_iso_timestamp(text: &str) -> bool {
-    // ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$
-    let pattern = "dddd-dd-ddTdd:dd:dd.dddZ";
-    text.len() == pattern.len()
-        && text
-            .chars()
-            .zip(pattern.chars())
-            .all(|(c, p)| if p == 'd' { c.is_ascii_digit() } else { c == p })
-}
-
 fn write_header_file(file: &str, header: &[(&str, &str)]) -> String {
     let mut object = Object::new();
     for (key, value) in header {
@@ -238,9 +231,7 @@ fn fresh_out_dir_writes_one_chronological_file_per_conversation() {
     assert_eq!(c1.header.get_str("conversation_id"), Some("c1"));
     assert_eq!(c1.header.get_str("source"), Some("warp"));
     assert_eq!(c1.header.get_str("last_modified"), Some("2026-06-30 10:30:00.000000")); // MAX over conversations+tasks
-    assert!(is_iso_timestamp(
-        c1.header.get_str("extracted_at").expect("extracted_at")
-    ));
+    assert_eq!(c1.header.get_str("extracted_at"), Some(EXTRACTED_AT));
     assert_eq!(strs(&c1.events, "kind"), vec!["query", "command", "agent_message"]);
     let ts = strs(&c1.events, "ts");
     let mut sorted_ts = ts.clone();
@@ -426,6 +417,7 @@ fn corrupt_stored_session_file_with_no_merge_is_replaced_and_warned_about() {
         &reader,
         ExtractSessionsOptions {
             no_merge: true,
+            extracted_at: EXTRACTED_AT.to_string(),
             ..options()
         },
     );
@@ -477,6 +469,7 @@ fn stored_session_file_from_another_source_is_refused_then_replaced_with_no_merg
         &reader,
         ExtractSessionsOptions {
             no_merge: true,
+            extracted_at: EXTRACTED_AT.to_string(),
             ..options()
         },
     );

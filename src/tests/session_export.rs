@@ -19,6 +19,7 @@ pub fn export(reader: &dyn SessionReader, out_dir: &str, source: Source) -> Sess
             conversation: None,
             grep: None,
             no_merge: false,
+            extracted_at: "2026-12-01T09:30:00.000Z".to_string(),
         },
     )
     .expect("extract sessions")

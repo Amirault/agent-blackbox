@@ -118,6 +118,7 @@ fn session_options() -> ExtractSessionsOptions {
         grep: None,
         conversation: None,
         no_merge: false,
+        extracted_at: "2026-12-01T09:30:00.000Z".to_string(),
     }
 }
 
