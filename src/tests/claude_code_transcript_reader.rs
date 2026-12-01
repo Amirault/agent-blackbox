@@ -265,7 +265,7 @@ fn each_transcript_becomes_one_session_with_claude_events_preserved() {
             ("kind", "tool_call"),
             ("content", "npm test"),
         ],
-        &[("tool", "Bash"), ("tool_use_id", "toolu_test")],
+        &[("tool", "Bash"), ("tool_call_id", "toolu_test")],
     ));
     assert!(contains_event(
         &events,
@@ -275,7 +275,7 @@ fn each_transcript_becomes_one_session_with_claude_events_preserved() {
             ("kind", "tool_result"),
             ("content", "all tests passed"),
         ],
-        &[("tool_use_id", "toolu_test")],
+        &[("tool_call_id", "toolu_test")],
     ));
 }
 
