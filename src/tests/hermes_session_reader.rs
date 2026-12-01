@@ -8,6 +8,7 @@ use super::hermes_fixture::{
     seed_session_row, seed_user_message,
 };
 use crate::adapters::hermes_conversation_reader::HermesConversationReader;
+use crate::adapters::jsonl_session_store::JsonlSessionStore;
 use crate::domain::models::{BundleSource, SessionHeader, SessionInfo};
 use crate::domain::ordered_map::OrderedMap;
 use crate::domain::ports::{ReadSessionsOptions, SessionReader, SessionsRead};
@@ -110,9 +111,8 @@ fn given_a_root_its_compression_continuation_and_a_branch_child_when_read_sessio
     assert!(!read.reads.contains_key(&CONTINUATION_ID.to_string()));
 }
 
-fn options(out_dir: &str) -> ExtractSessionsOptions {
+fn options() -> ExtractSessionsOptions {
     ExtractSessionsOptions {
-        out_dir: out_dir.to_string(),
         source: BundleSource::Hermes,
         since: None,
         until: None,
@@ -129,13 +129,13 @@ fn given_example3_when_extract_sessions_reruns_unchanged_then_first_writes_root_
     let f = fixture();
     seed_example3(&f.db_path);
     let reader = reader(&f.db_path);
-    let first = extract_sessions(&reader, options(&f.out_dir)).expect("first run");
+    let first = extract_sessions(&reader, &JsonlSessionStore::new(&f.out_dir), options()).expect("first run");
     let sessions_dir = path::join(&[&f.out_dir, "sessions"]);
     let root_file = path::join(&[&sessions_dir, &format!("{ROOT_ID}.jsonl")]);
     let root_bytes = std::fs::read_to_string(&root_file).expect("root file");
 
     // When
-    let second = extract_sessions(&reader, options(&f.out_dir)).expect("second run");
+    let second = extract_sessions(&reader, &JsonlSessionStore::new(&f.out_dir), options()).expect("second run");
 
     // Then
     let written: Vec<(String, usize)> = first

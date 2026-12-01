@@ -5,6 +5,7 @@
 use crate::adapters::claude_code_transcript_reader::ClaudeCodeTranscriptReader;
 use crate::adapters::hermes_conversation_reader::HermesConversationReader;
 use crate::adapters::jsonl_bundle_reader::JsonlBundleReader;
+use crate::adapters::jsonl_session_store::JsonlSessionStore;
 use crate::adapters::jsonl_sink::JsonlSink;
 use crate::adapters::langfuse_conversation_reader::LangfuseConversationReader;
 use crate::adapters::langfuse_observation_client::LangfuseObservationClient;
@@ -420,10 +421,11 @@ pub fn run(argv: &[String]) -> Outcome {
 /// Langfuse credentials), 1 for a read failure or zero sessions, 0 otherwise.
 fn run_sessions_mode(args: &CliArgs, source: BundleSource) -> Outcome {
     let reader = reader_for(args, source);
+    let store = JsonlSessionStore::new(args.out.as_deref().unwrap_or("out"));
     let summary = extract_sessions(
         reader.as_ref(),
+        &store,
         ExtractSessionsOptions {
-            out_dir: args.out.clone().unwrap_or_else(|| "out".to_string()),
             source,
             since: args.since.clone(),
             until: args.until.clone(),

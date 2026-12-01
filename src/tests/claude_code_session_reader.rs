@@ -4,6 +4,7 @@
 
 use super::fixtures::TempDir;
 use crate::adapters::claude_code_transcript_reader::ClaudeCodeTranscriptReader;
+use crate::adapters::jsonl_session_store::JsonlSessionStore;
 use crate::domain::models::{BundleSource, SessionHeader, SessionInfo};
 use crate::domain::ordered_map::OrderedMap;
 use crate::domain::ports::{ReadSessionsOptions, SessionReader};
@@ -109,9 +110,8 @@ fn info(conversation_id: &str, last_modified: &str) -> SessionInfo {
     }
 }
 
-fn session_options(out_dir: &str) -> ExtractSessionsOptions {
+fn session_options() -> ExtractSessionsOptions {
     ExtractSessionsOptions {
-        out_dir: out_dir.to_string(),
         source: BundleSource::ClaudeCode,
         since: Some("2026-10-01".to_string()),
         until: None,
@@ -164,12 +164,12 @@ fn example2_rerun_with_no_transcript_change_writes_both_files_then_reports_both_
     } = env();
     seed_example2(&claude_root);
     let reader = ClaudeCodeTranscriptReader::new(Some(claude_root));
-    let first = extract_sessions(&reader, session_options(&out_dir)).expect("first run");
+    let first = extract_sessions(&reader, &JsonlSessionStore::new(&out_dir), session_options()).expect("first run");
     let a_path = format!("{out_dir}/sessions/a1b2c3.jsonl");
     let first_bytes = std::fs::read_to_string(&a_path).expect("read a1b2c3");
 
     // When
-    let second = extract_sessions(&reader, session_options(&out_dir)).expect("second run");
+    let second = extract_sessions(&reader, &JsonlSessionStore::new(&out_dir), session_options()).expect("second run");
 
     // Then
     let written: Vec<(&str, usize)> = first

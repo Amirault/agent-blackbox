@@ -1,5 +1,6 @@
 //! Port of `langfuseSessionReader.test.ts`: sessions mode over Langfuse.
 
+use crate::adapters::jsonl_session_store::JsonlSessionStore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -557,8 +558,8 @@ fn extract_sessions_rerun_reports_the_exported_session_unchanged_without_fetchin
     let run = || {
         extract_sessions(
             &reader,
+            &JsonlSessionStore::new(&out_dir.path()),
             ExtractSessionsOptions {
-                out_dir: out_dir.path(),
                 source: BundleSource::Langfuse,
                 since: Some("2026-10-01".to_string()),
                 until: None,
@@ -626,8 +627,8 @@ fn header_of_session_run_by(user: &str) -> Object {
     let (reader, _) = create_reader(session_run_by(user));
     extract_sessions(
         &reader,
+        &JsonlSessionStore::new(&out_dir.path()),
         ExtractSessionsOptions {
-            out_dir: out_dir.path(),
             source: BundleSource::Langfuse,
             since: None,
             until: None,

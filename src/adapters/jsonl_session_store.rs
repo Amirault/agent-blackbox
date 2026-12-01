@@ -1,24 +1,15 @@
-//! Scans and loads stored `sessions/*.jsonl` files (session mode).
+//! The JSONL session store: `<outDir>/sessions/*.jsonl`, one file per conversation.
 
 use std::fs;
 use std::io::Read;
 
 use super::jsonl_bundle_reader::{content_lines, node_io_message, read_text};
+use super::jsonl_sink::JsonlSink;
 use super::session_file_name::session_file_name;
-use crate::domain::models::{BundleSource, SessionFile, SessionHeader, js_display};
-use crate::domain::ordered_map::OrderedMap;
+use crate::domain::models::{BundleSource, EventRecord, SessionFile, SessionHeader};
+use crate::domain::ports::{SessionStore, StoredSessionEntry, StoredSessions};
 use crate::js::string::{js_cmp, js_trim};
 use crate::js::{Object, Value, json, path};
-
-/// One stored session file discovered by the scan.
-#[derive(Clone, Debug)]
-pub struct StoredSessionEntry {
-    /// File basename without the `.jsonl` extension.
-    pub file_name: String,
-    /// Full path of the file.
-    pub path: String,
-    pub header: SessionHeader,
-}
 
 /// Enough bytes for any well-formed session_header line, then some.
 const FIRST_LINE_BUDGET: usize = 64 * 1024;
@@ -85,14 +76,6 @@ fn guard(file_name: &str, file: &str) -> Result<SessionHeader, String> {
         ));
     }
     Ok(header)
-}
-
-/// The result of [`scan_stored_sessions`].
-#[derive(Default)]
-pub struct StoredSessions {
-    pub by_cid: OrderedMap<String, StoredSessionEntry>,
-    pub other_sources: OrderedMap<String, StoredSessionEntry>,
-    pub warnings: Vec<String>,
 }
 
 fn source_matches(header: &SessionHeader, source: BundleSource) -> bool {
@@ -168,17 +151,6 @@ pub fn scan_stored_sessions(
     Ok(result)
 }
 
-/// The conflict of a run about to write a conversation whose stored file
-/// belongs to another source.
-pub fn source_mismatch(entry: &StoredSessionEntry, source: BundleSource) -> String {
-    format!(
-        "session file source mismatch: file \"{}\" has source \"{}\", run requested \"{}\" — refusing to merge across sources",
-        entry.path,
-        js_display(Some(&entry.header.source)),
-        source.as_str()
-    )
-}
-
 /// Fully load one stored session file (header + events) for the decay-safe
 /// merge. Fails on any unparseable line.
 pub fn load_stored_session(file: &str) -> Result<SessionFile, String> {
@@ -201,4 +173,33 @@ pub fn load_stored_session(file: &str) -> Result<SessionFile, String> {
         });
     }
     Ok(SessionFile { header, events })
+}
+
+/// [`SessionStore`] over `<outDir>/sessions/*.jsonl`.
+pub struct JsonlSessionStore {
+    out_dir: String,
+}
+
+impl JsonlSessionStore {
+    pub fn new(out_dir: &str) -> Self {
+        Self {
+            out_dir: out_dir.to_string(),
+        }
+    }
+}
+
+impl SessionStore for JsonlSessionStore {
+    fn scan(&self, source: BundleSource, no_merge: bool) -> Result<StoredSessions, String> {
+        scan_stored_sessions(&path::join(&[&self.out_dir, "sessions"]), source, no_merge)
+    }
+
+    fn load(&self, entry: &StoredSessionEntry) -> Result<SessionFile, String> {
+        load_stored_session(&entry.path)
+    }
+
+    fn write(&self, header: &SessionHeader, events: &[EventRecord]) -> Result<String, String> {
+        JsonlSink::new(&self.out_dir)
+            .write_session(header, events)
+            .map_err(|e| e.to_string())
+    }
 }

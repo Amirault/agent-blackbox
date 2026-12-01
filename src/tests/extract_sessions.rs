@@ -1,5 +1,6 @@
 //! Port of `extractSessions.test.ts`.
 
+use crate::adapters::jsonl_session_store::JsonlSessionStore;
 use std::collections::BTreeMap;
 use std::fs;
 use std::time::SystemTime;
@@ -92,9 +93,8 @@ fn reader(db_path: &str) -> WarpConversationReader<FakeSource> {
     WarpConversationReader::new(fake_source(db_path))
 }
 
-fn options(out_dir: &str) -> ExtractSessionsOptions {
+fn options() -> ExtractSessionsOptions {
     ExtractSessionsOptions {
-        out_dir: out_dir.to_string(),
         source: BundleSource::Warp,
         since: None,
         until: None,
@@ -104,8 +104,12 @@ fn options(out_dir: &str) -> ExtractSessionsOptions {
     }
 }
 
-fn run(reader: &WarpConversationReader<FakeSource>, options: ExtractSessionsOptions) -> SessionRunSummary {
-    extract_sessions(reader, options).expect("extract sessions")
+fn run(
+    out_dir: &str,
+    reader: &WarpConversationReader<FakeSource>,
+    options: ExtractSessionsOptions,
+) -> SessionRunSummary {
+    extract_sessions(reader, &JsonlSessionStore::new(out_dir), options).expect("extract sessions")
 }
 
 fn sessions_dir_of(out_dir: &str) -> String {
@@ -208,7 +212,7 @@ fn fresh_out_dir_writes_one_label_free_chronological_file_per_conversation() {
     let s = setup();
 
     // When
-    let summary = run(&reader(&s.db_path), options(&s.out_dir));
+    let summary = run(&s.out_dir, &reader(&s.db_path), options());
 
     // Then — accounting
     assert_eq!(summary.enumerated, 3);
@@ -261,11 +265,11 @@ fn rerun_without_store_changes_rewrites_nothing_and_reports_all_unchanged() {
     // Given
     let s = setup();
     let reader = reader(&s.db_path);
-    run(&reader, options(&s.out_dir));
+    run(&s.out_dir, &reader, options());
     let before = snapshot_sessions_dir(&sessions_dir_of(&s.out_dir));
 
     // When
-    let summary = run(&reader, options(&s.out_dir));
+    let summary = run(&s.out_dir, &reader, options());
 
     // Then — no gather, no write, byte-identical files
     assert!(summary.written.is_empty());
@@ -279,7 +283,7 @@ fn bumped_stamp_rewrites_only_that_session_file() {
     // Given
     let s = setup();
     let reader = reader(&s.db_path);
-    run(&reader, options(&s.out_dir));
+    run(&s.out_dir, &reader, options());
     let before = snapshot_sessions_dir(&sessions_dir_of(&s.out_dir));
 
     // When — c1's task row is touched (mutable last_modified_at)
@@ -288,7 +292,7 @@ fn bumped_stamp_rewrites_only_that_session_file() {
         params!["2026-06-30 11:00:00.000000", "c1"],
     )
     .expect("update");
-    let summary = run(&reader, options(&s.out_dir));
+    let summary = run(&s.out_dir, &reader, options());
 
     // Then — exactly the changed session is rewritten
     assert_eq!(written_ids(&summary), owned(&["c1"]));
@@ -317,7 +321,7 @@ fn evicted_queries_survive_in_the_merged_file() {
     // Given
     let s = setup();
     let reader = reader(&s.db_path);
-    run(&reader, options(&s.out_dir));
+    run(&s.out_dir, &reader, options());
     assert_eq!(
         strs(&read_session_file(&s.out_dir, "c1").events, "kind"),
         vec!["query", "command", "agent_message"]
@@ -331,7 +335,7 @@ fn evicted_queries_survive_in_the_merged_file() {
         params!["2026-06-30 12:00:00.000000", "c1"],
     )
     .expect("update");
-    let summary = run(&reader, options(&s.out_dir));
+    let summary = run(&s.out_dir, &reader, options());
 
     // Then — c1 re-gathered and re-merged: the evicted query is recovered from
     // the stored file; the fresh block + task dedup; nothing duplicated
@@ -354,15 +358,16 @@ fn conversation_filter_force_rewrites_only_that_conversation() {
     // Given
     let s = setup();
     let reader = reader(&s.db_path);
-    run(&reader, options(&s.out_dir));
+    run(&s.out_dir, &reader, options());
     let before = snapshot_sessions_dir(&sessions_dir_of(&s.out_dir));
 
     // When
     let summary = run(
+        &s.out_dir,
         &reader,
         ExtractSessionsOptions {
             conversation: Some("c2".to_string()),
-            ..options(&s.out_dir)
+            ..options()
         },
     );
 
@@ -388,13 +393,14 @@ fn corrupt_stored_session_file_with_default_merge_throws_and_overwrites_nothing(
     // Given
     let s = setup();
     let reader = reader(&s.db_path);
-    run(&reader, options(&s.out_dir));
+    run(&s.out_dir, &reader, options());
     let before = snapshot_sessions_dir(&sessions_dir_of(&s.out_dir));
     let corrupt_path = path::join(&[&sessions_dir_of(&s.out_dir), "c2.jsonl"]);
     fs::write(&corrupt_path, "not valid json\n").expect("write");
 
     // When
-    let error: ReadError = extract_sessions(&reader, options(&s.out_dir)).expect_err("must fail");
+    let error: ReadError =
+        extract_sessions(&reader, &JsonlSessionStore::new(&s.out_dir), options()).expect_err("must fail");
 
     // Then — the run refuses loudly, the corrupt file is left as-is
     assert!(error.message().contains("corrupt session file"), "{error}");
@@ -409,7 +415,7 @@ fn corrupt_stored_session_file_with_no_merge_is_replaced_and_warned_about() {
     // Given
     let s = setup();
     let reader = reader(&s.db_path);
-    run(&reader, options(&s.out_dir));
+    run(&s.out_dir, &reader, options());
     fs::write(
         path::join(&[&sessions_dir_of(&s.out_dir), "c2.jsonl"]),
         "not valid json\n",
@@ -418,10 +424,11 @@ fn corrupt_stored_session_file_with_no_merge_is_replaced_and_warned_about() {
 
     // When
     let summary = run(
+        &s.out_dir,
         &reader,
         ExtractSessionsOptions {
             no_merge: true,
-            ..options(&s.out_dir)
+            ..options()
         },
     );
 
@@ -445,7 +452,7 @@ fn stored_session_file_from_another_source_is_refused_then_replaced_with_no_merg
     // Given — a hermes-written file squatting in the warp sessions dir
     let s = setup();
     let reader = reader(&s.db_path);
-    run(&reader, options(&s.out_dir));
+    run(&s.out_dir, &reader, options());
     let foreign_path = path::join(&[&sessions_dir_of(&s.out_dir), "c2.jsonl"]);
     let foreign_header = write_header_file(
         &foreign_path,
@@ -459,7 +466,7 @@ fn stored_session_file_from_another_source_is_refused_then_replaced_with_no_merg
     );
 
     // When / Then — default: refuse, leave the file untouched
-    let error = extract_sessions(&reader, options(&s.out_dir)).expect_err("must fail");
+    let error = extract_sessions(&reader, &JsonlSessionStore::new(&s.out_dir), options()).expect_err("must fail");
     assert!(error.message().contains("source mismatch"), "{error}");
     assert_eq!(
         fs::read_to_string(&foreign_path).expect("read"),
@@ -468,10 +475,11 @@ fn stored_session_file_from_another_source_is_refused_then_replaced_with_no_merg
 
     // And with --no-merge: warn, replace with a fresh warp file
     let summary = run(
+        &s.out_dir,
         &reader,
         ExtractSessionsOptions {
             no_merge: true,
-            ..options(&s.out_dir)
+            ..options()
         },
     );
     assert!(summary.warnings.join("\n").contains("source mismatch"));
@@ -503,7 +511,7 @@ fn foreign_source_file_for_a_conversation_this_source_does_not_hold_is_left_unto
     );
 
     // When
-    let summary = run(&reader, options(&s.out_dir));
+    let summary = run(&s.out_dir, &reader, options());
 
     // Then
     assert_eq!(sorted(written_ids(&summary)), owned(&["c1", "c2", "c3"]));
@@ -520,7 +528,7 @@ fn header_conversation_id_not_matching_its_filename_is_refused() {
     // Given
     let s = setup();
     let reader = reader(&s.db_path);
-    run(&reader, options(&s.out_dir));
+    run(&s.out_dir, &reader, options());
     let mismatch_path = path::join(&[&sessions_dir_of(&s.out_dir), "not-c2.jsonl"]);
     let mismatch_header = write_header_file(
         &mismatch_path,
@@ -534,7 +542,7 @@ fn header_conversation_id_not_matching_its_filename_is_refused() {
     );
 
     // When / Then
-    let error = extract_sessions(&reader, options(&s.out_dir)).expect_err("must fail");
+    let error = extract_sessions(&reader, &JsonlSessionStore::new(&s.out_dir), options()).expect_err("must fail");
     assert!(error.message().contains("conversation mismatch"), "{error}");
     assert_eq!(
         fs::read_to_string(&mismatch_path).expect("read"),
@@ -559,7 +567,7 @@ fn conversation_id_with_path_separators_is_sanitized_into_sessions_dir() {
     );
 
     // When
-    let summary = run(&reader(&s.db_path), options(&s.out_dir));
+    let summary = run(&s.out_dir, &reader(&s.db_path), options());
 
     // Then — the evil cid is written exactly once, as a flat, safe name directly
     // in sessions/ (alongside the seeded conversations, all flat)
@@ -609,10 +617,11 @@ fn grep_writes_only_the_sessions_whose_events_contain_the_text_ignoring_case() {
 
     // When
     let summary = run(
+        &s.out_dir,
         &reader(&s.db_path),
         ExtractSessionsOptions {
             grep: Some("LOGIN".to_string()),
-            ..options(&s.out_dir)
+            ..options()
         },
     );
 
@@ -626,14 +635,15 @@ fn grep_writes_only_the_sessions_whose_events_contain_the_text_ignoring_case() {
 fn grep_matches_unchanged_sessions_against_their_stored_file() {
     // Given
     let s = setup();
-    run(&reader(&s.db_path), options(&s.out_dir));
+    run(&s.out_dir, &reader(&s.db_path), options());
 
     // When
     let summary = run(
+        &s.out_dir,
         &reader(&s.db_path),
         ExtractSessionsOptions {
             grep: Some("second".to_string()),
-            ..options(&s.out_dir)
+            ..options()
         },
     );
 

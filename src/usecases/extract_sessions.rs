@@ -2,24 +2,18 @@
 
 use std::collections::HashSet;
 
-use crate::adapters::jsonl_session_reader::{
-    StoredSessionEntry, load_stored_session, scan_stored_sessions, source_mismatch,
-};
-use crate::adapters::jsonl_sink::JsonlSink;
 use crate::domain::causal_sort::causal_order;
 use crate::domain::merge_bundle::merge_event_lists;
 use crate::domain::models::{
     BundleSource, EventRecord, SessionHeader, SessionRunSummary, WrittenSession, session_event,
 };
 use crate::domain::ordered_map::OrderedMap;
-use crate::domain::ports::{ReadSessionsOptions, SessionReader};
+use crate::domain::ports::{ReadSessionsOptions, SessionReader, SessionStore, StoredSessionEntry};
 use crate::domain::session_grep::SessionGrep;
 use crate::domain::source_errors::ReadError;
-use crate::js::{date, path};
+use crate::js::date;
 
 pub struct ExtractSessionsOptions {
-    /// Output directory (session files land in `<outDir>/sessions/`).
-    pub out_dir: String,
     /// The run's source (drives the stored-file guards).
     pub source: BundleSource,
     pub since: Option<String>,
@@ -32,7 +26,7 @@ pub struct ExtractSessionsOptions {
     pub no_merge: bool,
 }
 
-/// Orchestrate the non-marker session export against a SessionReader:
+/// Orchestrate the non-marker session export from a SessionReader into a SessionStore:
 ///
 /// 1. Scan `<outDir>/sessions/*.jsonl` headers (first line only), guarded.
 /// 2. Read the source once; only changed conversations are gathered.
@@ -43,10 +37,10 @@ pub struct ExtractSessionsOptions {
 ///    run's enumeration are kept untouched — never GC'd.
 pub fn extract_sessions(
     reader: &dyn SessionReader,
+    store: &dyn SessionStore,
     options: ExtractSessionsOptions,
 ) -> Result<SessionRunSummary, ReadError> {
     let ExtractSessionsOptions {
-        out_dir,
         source,
         since,
         until,
@@ -55,9 +49,8 @@ pub fn extract_sessions(
         no_merge,
     } = options;
     let session_grep = grep.as_deref().map(SessionGrep::new);
-    let sessions_dir = path::join(&[&out_dir, "sessions"]);
 
-    let stored = scan_stored_sessions(&sessions_dir, source, no_merge).map_err(ReadError::Other)?;
+    let stored = store.scan(source, no_merge).map_err(ReadError::Other)?;
     let mut warnings = stored.warnings;
     let stored_by_cid: OrderedMap<String, SessionHeader> = stored
         .by_cid
@@ -78,12 +71,12 @@ pub fn extract_sessions(
         if !no_merge {
             return Err(ReadError::Other(format!(
                 "{} — refusing to continue; fix or remove the file, or re-run with --no-merge to replace it",
-                source_mismatch(other, source)
+                other.source_mismatch(source)
             )));
         }
         warnings.push(format!(
             "replacing stored session (--no-merge): {}",
-            source_mismatch(other, source)
+            other.source_mismatch(source)
         ));
     }
 
@@ -96,7 +89,7 @@ pub fn extract_sessions(
             .map(|(i, d)| session_event(d, i + 1))
             .collect();
         if !no_merge && let Some(entry) = stored.by_cid.get(cid) {
-            let stored_file = load_stored_session(&entry.path).map_err(ReadError::Other)?;
+            let stored_file = store.load(entry).map_err(ReadError::Other)?;
             events = merge_event_lists(&stored_file.events, &events);
         }
         let extracted_at = date::to_iso_string(date::now_ms()).expect("valid date");
@@ -115,12 +108,9 @@ pub fn extract_sessions(
         unmatched.extend(dropped.into_iter().map(|(header, _)| header.conversation_id));
     }
 
-    let sink = JsonlSink::new(&out_dir);
     let mut written = Vec::new();
     for (header, events) in &built {
-        let out_path = sink
-            .write_session(header, events)
-            .map_err(|e| ReadError::Other(e.to_string()))?;
+        let out_path = store.write(header, events).map_err(ReadError::Other)?;
         written.push(WrittenSession {
             conversation_id: header.conversation_id.clone(),
             path: out_path,
@@ -138,7 +128,7 @@ pub fn extract_sessions(
     if let Some(session_grep) = &session_grep {
         let mut kept = Vec::new();
         for cid in unchanged {
-            if stored_session_matches(&stored.by_cid, &cid, session_grep)? {
+            if stored_session_matches(store, &stored.by_cid, &cid, session_grep)? {
                 kept.push(cid);
             } else {
                 unmatched.push(cid);
@@ -175,6 +165,7 @@ pub fn extract_sessions(
 }
 
 fn stored_session_matches(
+    store: &dyn SessionStore,
     stored_by_cid: &OrderedMap<String, StoredSessionEntry>,
     cid: &String,
     session_grep: &SessionGrep,
@@ -182,6 +173,6 @@ fn stored_session_matches(
     let Some(entry) = stored_by_cid.get(cid) else {
         return Ok(false);
     };
-    let stored_file = load_stored_session(&entry.path).map_err(ReadError::Other)?;
+    let stored_file = store.load(entry).map_err(ReadError::Other)?;
     Ok(session_grep.matches(&stored_file.events))
 }
