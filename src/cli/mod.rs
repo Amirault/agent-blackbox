@@ -129,6 +129,15 @@ fn set_boolean(args: &mut CliArgs, name: &str) {
     }
 }
 
+/// What replaces an option removed in 0.3, for a clearer usage error.
+fn removed_option_hint(name: &str) -> Option<&'static str> {
+    match name {
+        "sessions" => Some("exporting sessions is the only mode, drop the flag"),
+        "id" => Some("capture ids and CAPTURE_MARKER are gone; filter with --grep, --since/--until or --conversation"),
+        _ => None,
+    }
+}
+
 /// `parseArgs({ strict: true })` with this tool's options; the error is
 /// Node's message.
 pub fn parse_args(argv: &[String]) -> Result<CliArgs, String> {
@@ -171,6 +180,8 @@ pub fn parse_args(argv: &[String]) -> Result<CliArgs, String> {
                     }
                 };
                 set_string(&mut args, name, value);
+            } else if let Some(replacement) = removed_option_hint(name) {
+                return Err(format!("--{name} was removed in 0.3: {replacement}"));
             } else {
                 return Err(format!("Unknown option '--{name}'"));
             }
@@ -231,8 +242,8 @@ pub fn run(argv: &[String]) -> Outcome {
     };
     if args.help {
         return Outcome {
-            stdout: vec![],
-            stderr: vec![USAGE.to_string()],
+            stdout: vec![USAGE.to_string()],
+            stderr: vec![],
             exit_code: 0,
         };
     }

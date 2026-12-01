@@ -30,7 +30,9 @@ pub fn format_session_report(summary: &SessionRunSummary) -> RunReport {
             reasons.push(format!("--until {until} too early"));
         }
         if let Some(conversation) = &summary.conversation {
-            reasons.push(format!("unknown --conversation {conversation}"));
+            reasons.push(format!(
+                "--conversation {conversation} not found in the store or the time window"
+            ));
         }
         let reason_text = if reasons.is_empty() {
             String::new()
