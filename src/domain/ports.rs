@@ -1,8 +1,8 @@
 //! Ports: what the use cases need from a source.
 
 use super::models::{
-    BundleSource, EventDraft, EventRecord, Label, SeedMatch, SessionFile, SessionHeader, SessionInfo, SkippedRow,
-    js_display,
+    BundleSource, CaptureBundle, EventDraft, EventRecord, Label, SeedMatch, SessionFile, SessionHeader, SessionInfo,
+    SkippedRow, js_display,
 };
 use super::ordered_map::OrderedMap;
 use super::source_errors::ReadError;
@@ -47,6 +47,17 @@ pub trait SessionStore {
     fn load(&self, entry: &StoredSessionEntry) -> Result<SessionFile, String>;
     /// Write one session atomically; returns where it was stored.
     fn write(&self, header: &SessionHeader, events: &[EventRecord]) -> Result<String, String>;
+}
+
+/// Store port: where marker mode keeps one bundle per capture id.
+pub trait BundleStore {
+    /// Where the bundle of `capture_id` is (or would be) stored.
+    fn location(&self, capture_id: &str) -> String;
+    fn exists(&self, capture_id: &str) -> bool;
+    /// The stored bundle; `Ok(None)` when there is none, `Err` when it is corrupt.
+    fn load(&self, capture_id: &str) -> Result<Option<CaptureBundle>, String>;
+    /// Write the bundle atomically; returns where it was stored.
+    fn write(&self, bundle: &CaptureBundle) -> Result<String, String>;
 }
 
 /// What a [`ConversationReader`] returns for one capture id.

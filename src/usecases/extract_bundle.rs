@@ -3,8 +3,8 @@
 use crate::domain::bundle_header::compute_bundle_header;
 use crate::domain::causal_sort::causal_order;
 use crate::domain::merge_bundle::merge_bundles;
-use crate::domain::models::{CaptureBundle, RunSummary, conversation_event};
-use crate::domain::ports::{CaptureRead, ConversationReader};
+use crate::domain::models::{BundleSource, CaptureBundle, RunSummary, conversation_event, js_display};
+use crate::domain::ports::{BundleStore, CaptureRead, ConversationReader};
 use crate::domain::source_errors::ReadError;
 use crate::js::date;
 
@@ -124,4 +124,113 @@ fn stored_only_result(capture_id: &str, existing: CaptureBundle, fresh_read_erro
         ..RunSummary::default()
     };
     ExtractResult { bundle, summary }
+}
+
+/// Options for [`capture_bundle`].
+pub struct CaptureOptions {
+    /// The run's source: a stored bundle of another source is never merged.
+    pub source: BundleSource,
+    /// When true, replace the stored bundle instead of merging with it.
+    pub no_merge: bool,
+}
+
+/// What [`capture_bundle`] did.
+pub struct CaptureOutcome {
+    pub summary: RunSummary,
+    /// Where the bundle was written; `None` when no conversation was bound.
+    pub written_to: Option<String>,
+    /// A stored bundle existed and `no_merge` replaced it.
+    pub replaced_existing: bool,
+}
+
+/// Why [`capture_bundle`] stopped.
+#[derive(Debug)]
+pub enum CaptureError {
+    Read(ReadError),
+    /// The stored bundle cannot be merged: what is wrong, then why nothing is written.
+    StoredBundle {
+        problem: String,
+        refusal: String,
+    },
+    Write(String),
+}
+
+/// Marker mode end to end: guard and load the stored bundle, extract the
+/// fresh one (merged unless `no_merge`), then store it — never a header-only
+/// file: zero bound conversations means nothing to persist.
+pub fn capture_bundle(
+    reader: &dyn ConversationReader,
+    store: &dyn BundleStore,
+    capture_id: &str,
+    options: &CaptureOptions,
+) -> Result<CaptureOutcome, CaptureError> {
+    let (existing_bundle, replaced_existing) = stored_bundle(store, capture_id, options)?;
+    let result = extract_bundle(
+        reader,
+        capture_id,
+        ExtractOptions {
+            no_merge: options.no_merge,
+            existing_bundle,
+        },
+    )
+    .map_err(CaptureError::Read)?;
+    let written_to = if result.summary.conversations > 0 {
+        Some(store.write(&result.bundle).map_err(CaptureError::Write)?)
+    } else {
+        None
+    };
+    Ok(CaptureOutcome {
+        summary: result.summary,
+        written_to,
+        replaced_existing,
+    })
+}
+
+/// The stored bundle to merge with, and whether `no_merge` replaces one.
+fn stored_bundle(
+    store: &dyn BundleStore,
+    capture_id: &str,
+    options: &CaptureOptions,
+) -> Result<(Option<CaptureBundle>, bool), CaptureError> {
+    if !store.exists(capture_id) {
+        return Ok((None, false));
+    }
+    if options.no_merge {
+        return Ok((None, true));
+    }
+    let location = store.location(capture_id);
+    let loaded = store.load(capture_id).map_err(|problem| CaptureError::StoredBundle {
+        problem,
+        refusal: format!(
+            "refusing to overwrite \"{location}\" — fix or remove the corrupt bundle, or re-run with --no-merge to replace it."
+        ),
+    })?;
+    if let Some(bundle) = &loaded {
+        let stored_id = bundle.header.get("capture_id");
+        if stored_id.and_then(|v| v.as_str()) != Some(capture_id) {
+            return Err(CaptureError::StoredBundle {
+                problem: format!(
+                    "existing bundle capture_id mismatch: file has \"{}\", run expects \"{capture_id}\"",
+                    js_display(stored_id)
+                ),
+                refusal: format!(
+                    "refusing to overwrite \"{location}\" — this looks like a collision or manual tampering."
+                ),
+            });
+        }
+        let stored_source = bundle.header.get("source");
+        if stored_source.and_then(|v| v.as_str()) != Some(options.source.as_str()) {
+            return Err(CaptureError::StoredBundle {
+                problem: format!(
+                    "existing bundle source mismatch: file has \"{}\", run requested \"{}\"",
+                    js_display(stored_source),
+                    options.source.as_str()
+                ),
+                refusal: format!(
+                    "refusing to merge \"{location}\" across sources — re-run with --no-merge to replace it."
+                ),
+            });
+        }
+    }
+    Ok((loaded, false))
 }

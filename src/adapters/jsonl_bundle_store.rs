@@ -1,12 +1,13 @@
-//! Reads a previously-captured JSONL bundle back from disk — the mirror of
-//! the sink.
+//! The JSONL bundle store: `<outDir>/<capture_id>.jsonl`, one file per capture id.
 
 use std::fs;
 
+use super::jsonl_sink::JsonlSink;
 use crate::domain::models::CaptureBundle;
+use crate::domain::ports::BundleStore;
 use crate::js::{Object, Value, json, path};
 
-pub struct JsonlBundleReader {
+pub struct JsonlBundleStore {
     out_dir: String,
 }
 
@@ -42,7 +43,7 @@ pub fn content_lines(raw: &str) -> Vec<&str> {
     lines
 }
 
-impl JsonlBundleReader {
+impl JsonlBundleStore {
     pub fn new(out_dir: &str) -> Self {
         Self {
             out_dir: out_dir.to_string(),
@@ -93,5 +94,23 @@ impl JsonlBundleReader {
             });
         }
         Ok(Some(CaptureBundle { header, events }))
+    }
+}
+
+impl BundleStore for JsonlBundleStore {
+    fn location(&self, capture_id: &str) -> String {
+        self.path_for(capture_id)
+    }
+
+    fn exists(&self, capture_id: &str) -> bool {
+        JsonlBundleStore::exists(self, capture_id)
+    }
+
+    fn load(&self, capture_id: &str) -> Result<Option<CaptureBundle>, String> {
+        JsonlBundleStore::load(self, capture_id)
+    }
+
+    fn write(&self, bundle: &CaptureBundle) -> Result<String, String> {
+        JsonlSink::new(&self.out_dir).write(bundle).map_err(|e| e.to_string())
     }
 }

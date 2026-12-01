@@ -4,20 +4,19 @@
 
 use crate::adapters::claude_code_transcript_reader::ClaudeCodeTranscriptReader;
 use crate::adapters::hermes_conversation_reader::HermesConversationReader;
-use crate::adapters::jsonl_bundle_reader::JsonlBundleReader;
+use crate::adapters::jsonl_bundle_store::JsonlBundleStore;
 use crate::adapters::jsonl_session_store::JsonlSessionStore;
-use crate::adapters::jsonl_sink::JsonlSink;
 use crate::adapters::langfuse_conversation_reader::LangfuseConversationReader;
 use crate::adapters::langfuse_observation_client::LangfuseObservationClient;
 use crate::adapters::oz_conversation_reader::OzConversationReader;
 use crate::adapters::oz_run_store::OzRuns;
 use crate::adapters::warp_conversation_reader::WarpConversationReader;
 use crate::adapters::warp_sqlite_adapter::WarpSqliteAdapter;
-use crate::domain::models::{BundleSource, CaptureBundle, js_display};
+use crate::domain::models::BundleSource;
 use crate::domain::ports::Reader;
 use crate::domain::stamps::{parse_since_utc, parse_until_utc};
 use crate::format_run_report::{RunReport, format_run_report, format_session_report};
-use crate::usecases::extract_bundle::{ExtractOptions, extract_bundle};
+use crate::usecases::extract_bundle::{CaptureError, CaptureOptions, capture_bundle};
 use crate::usecases::extract_sessions::{ExtractSessionsOptions, extract_sessions};
 
 /// Parsed command line.
@@ -232,75 +231,6 @@ fn reader_for(args: &CliArgs, source: BundleSource) -> Box<dyn Reader> {
     }
 }
 
-/// Load a previously-captured bundle for the decay-safe merge. Guards: a
-/// corrupt prior file or a capture_id/source mismatch fails loudly instead of
-/// silently overwriting (default merge only; --no-merge skips loading).
-fn load_existing_bundle(
-    capture_id: &str,
-    out_dir: &str,
-    no_merge: bool,
-    source: BundleSource,
-) -> Result<(Option<CaptureBundle>, bool), Outcome> {
-    let reader = JsonlBundleReader::new(out_dir);
-    if !reader.exists(capture_id) {
-        return Ok((None, false));
-    }
-    if no_merge {
-        return Ok((None, true));
-    }
-    let loaded = match reader.load(capture_id) {
-        Ok(loaded) => loaded,
-        Err(message) => {
-            return Err(Outcome::error(
-                vec![
-                    format!("error: {message}"),
-                    format!(
-                        "refusing to overwrite \"{}\" — fix or remove the corrupt bundle, or re-run with --no-merge to replace it.",
-                        reader.path_for(capture_id)
-                    ),
-                ],
-                1,
-            ));
-        }
-    };
-    if let Some(bundle) = &loaded {
-        let stored_id = bundle.header.get("capture_id");
-        if stored_id.and_then(|v| v.as_str()) != Some(capture_id) {
-            return Err(Outcome::error(
-                vec![
-                    format!(
-                        "error: existing bundle capture_id mismatch: file has \"{}\", run expects \"{capture_id}\"",
-                        js_display(stored_id)
-                    ),
-                    format!(
-                        "refusing to overwrite \"{}\" — this looks like a collision or manual tampering.",
-                        reader.path_for(capture_id)
-                    ),
-                ],
-                1,
-            ));
-        }
-        let stored_source = bundle.header.get("source");
-        if stored_source.and_then(|v| v.as_str()) != Some(source.as_str()) {
-            return Err(Outcome::error(
-                vec![
-                    format!(
-                        "error: existing bundle source mismatch: file has \"{}\", run requested \"{}\"",
-                        js_display(stored_source),
-                        source.as_str()
-                    ),
-                    format!(
-                        "refusing to merge \"{}\" across sources — re-run with --no-merge to replace it.",
-                        reader.path_for(capture_id)
-                    ),
-                ],
-                1,
-            ));
-        }
-    }
-    Ok((loaded, false))
-}
-
 fn parse_source(value: &str) -> Result<BundleSource, Outcome> {
     BundleSource::parse(value).ok_or_else(|| {
         Outcome::usage_error(vec![format!(
@@ -381,35 +311,30 @@ pub fn run(argv: &[String]) -> Outcome {
         return Outcome::usage_error(vec![SOURCE_REQUIRED.to_string()]);
     };
 
-    let out_dir = args.out.clone().unwrap_or_else(|| "out".to_string());
-    let (existing_bundle, replaced_existing) = match load_existing_bundle(&id, &out_dir, args.no_merge, source) {
-        Ok(loaded) => loaded,
-        Err(outcome) => return outcome,
-    };
-
     let reader = reader_for(&args, source);
-    let result = match extract_bundle(
+    let store = JsonlBundleStore::new(args.out.as_deref().unwrap_or("out"));
+    let outcome = match capture_bundle(
         reader.as_ref(),
+        &store,
         &id,
-        ExtractOptions {
+        &CaptureOptions {
+            source,
             no_merge: args.no_merge,
-            existing_bundle,
         },
     ) {
-        Ok(result) => result,
-        Err(error) => return Outcome::error(vec![format!("error: {}", error.message())], error.exit_code()),
-    };
-
-    // Never write a header-only file: zero bound conversations means nothing to persist.
-    let mut out_path = None;
-    if result.summary.conversations > 0 {
-        match JsonlSink::new(&out_dir).write(&result.bundle) {
-            Ok(path) => out_path = Some(path),
-            Err(error) => return Outcome::error(vec![format!("error: {error}")], 1),
+        Ok(outcome) => outcome,
+        Err(CaptureError::Read(error)) => {
+            return Outcome::error(vec![format!("error: {}", error.message())], error.exit_code());
         }
-    }
-    let mut report = format_run_report(&result.summary, out_path.as_deref());
-    if replaced_existing && let Some(path) = &out_path {
+        Err(CaptureError::StoredBundle { problem, refusal }) => {
+            return Outcome::error(vec![format!("error: {problem}"), refusal], 1);
+        }
+        Err(CaptureError::Write(error)) => return Outcome::error(vec![format!("error: {error}")], 1),
+    };
+    let mut report = format_run_report(&outcome.summary, outcome.written_to.as_deref());
+    if outcome.replaced_existing
+        && let Some(path) = &outcome.written_to
+    {
         report
             .stderr
             .insert(0, format!("replacing existing bundle (--no-merge): {path}"));
