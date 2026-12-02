@@ -2,4 +2,4 @@
 /generated/
 *.jsonl
 .tmp/
-.agent-captures/
+.agent-blackbox/

@@ -6,7 +6,10 @@ description = "The black box of your coding agents: export every Claude Code, He
 license = "MIT"
 authors = ["Tony Amirault"]
 repository = "https://github.com/Amirault/agent-blackbox"
-keywords = ["ai-agents", "claude-code", "warp", "session-capture", "blackbox"]
+homepage = "https://github.com/Amirault/agent-blackbox"
+readme = "README.md"
+exclude = ["docs/demo/*", ".github/*"]
+keywords = ["ai-agents", "claude-code", "transcripts", "langfuse", "warp"]
 categories = ["command-line-utilities", "development-tools"]
 rust-version = "1.88"
 
