@@ -232,7 +232,7 @@ stdout.
 | ---- | ------- |
 | `0`  | At least one conversation written, or everything already up to date. |
 | `1`  | Zero conversations enumerated (`--since` too recent, `--until` too early, unknown `--conversation`) or none matching `--grep`, or a read/guard failure (a Langfuse API or `oz` failure included; stored files untouched). |
-| `2`  | Usage error (bad or missing flag, unparseable `--since` or `--until`, empty `--grep`), or missing Langfuse credentials. |
+| `2`  | Usage error (bad or missing flag, unparseable `--since` or `--until`, empty `--grep`, an oz run id that starts with `-`, `--source oz` without `--oz-runs` / `--oz-dir`), or missing Langfuse credentials. |
 
 ---
 
@@ -314,7 +314,7 @@ Fields:
   messages); `source_file`, `source_line`, `uuid`, `parent_uuid`,
   `is_sidechain`, `claude_version`, `input`, `message_id`, `message_kind`
   (Claude Code); `message_id`,
-  `message_event_index`, `active`, `compacted` (Hermes); `session_source`
+  `message_event_index`, `active`, `compacted`, `input` (Hermes); `session_source`
   (Langfuse); `run_id`, `usage` (oz).
 - Content is kept whole: prompts, tool inputs, tool results and command outputs
   are never truncated. Only Warp agent messages (see Compaction) and oz values
@@ -452,6 +452,9 @@ Given/When/Then.
 - **Time filters use the last activity.** `--since` / `--until` compare the
   conversation's last-activity stamp: a conversation started inside the range
   but still active after `--until` is left out.
+- **Langfuse is as fast as its API.** Each request can take several seconds;
+  changed sessions are fetched 8 at a time, and a narrow `--since` keeps the
+  first pass short. Later runs only fetch what changed.
 - **Langfuse stamps with `--since`** cover the observations the windowed pass
   sees: a later update to an observation started before the cutoff, with no
   newer change in the window, stays stale in the file until a run without
