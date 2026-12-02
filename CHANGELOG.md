@@ -4,6 +4,29 @@ All notable changes to agent-blackbox. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] — 2026-12-02
+
+### Added
+
+- `--kind <kinds>`: with `--grep`, search only events of these kinds (`query`,
+  `agent_message`, `command`, `tool_call`, `tool_result`). `--kind
+  command,tool_call` finds what an agent actually ran, not what it read or was
+  told.
+- Warp field names in every published binary: on the first Warp export, Warp's
+  protobuf schemas are downloaded at a pinned revision, checked against pinned
+  SHA-256 and cached in the user cache directory; Warp agent messages carry
+  `messages.tool_call.run_shell_command.command` rather than `5.4.2.1`, plus
+  `meta.message_kind` and `meta.tool`, and streamed deltas collapse (a real
+  626 MB store went from 1.1 M to 94 k events, 73 % of agent-message paths
+  named). `AGENT_BLACKBOX_WARP_PROTOS=<dir>` reads a local copy.
+
+### Changed
+
+- The binary ships no AGPL content: the build-time schema generator
+  (`examples/gen-schema-lookup.rs`, `build.rs`, `generated/`) is gone.
+- Offline on a first Warp export, field paths stay numbered with one warning
+  line; the export still runs.
+
 ## [0.3.0] — 2026-12-01
 
 First release as **agent-blackbox**, the standard multi-source session exporter.
@@ -72,4 +95,5 @@ It continues `agent-session-capture`, whose history it keeps.
 
 - Rewrite of the CLI in Rust, byte-identical output to the TypeScript version.
 
+[0.4.0]: https://github.com/Amirault/agent-blackbox/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Amirault/agent-blackbox/releases/tag/v0.3.0

@@ -360,11 +360,25 @@ If a task blob's walk hit malformed bytes, its events carry
 ### Schema-aware field paths (`agent_message` events)
 
 The walker is schema-less (it never assumes a schema, so it never silently
-lies), but recovered field paths are then **renamed** against a generated copy
-(`cargo run --example gen-schema-lookup`) of Warp's protobuf schema
-(`warp.multi_agent.v1.Task` and friends, sourced from `warpdotdev/warp-proto-apis`).
-The schema is reflected at dev time into `generated/proto_schema.rs`, compiled in
-by `build.rs` (no protobuf dependency at runtime). For each walked node the overlay:
+lies), but recovered field paths are then **renamed** against Warp's protobuf
+schema (`warp.multi_agent.v1.Task` and friends, from
+[`warpdotdev/warp-proto-apis`](https://github.com/warpdotdev/warp-proto-apis)).
+
+**Where the schema comes from.** Warp's protos are AGPL-3.0, so this MIT binary
+ships neither the `.proto` files nor a table derived from them. On the first
+`--source warp` export, agent-blackbox downloads the 15 protos at the pinned
+revision (`SCHEMA_REV` in `src/adapters/warp/proto_fetch.rs`) plus protobufjs'
+`descriptor.proto`, refuses any file whose SHA-256 differs from its pin, caches
+them (`~/Library/Caches/agent-blackbox/warp-proto/<rev>/` on macOS,
+`$XDG_CACHE_HOME` or `~/.cache` elsewhere) and builds the table for the run; later
+runs read the cache. The protos are fetched for your own use and never
+redistributed. `AGENT_BLACKBOX_WARP_PROTOS=<dir>` reads a local copy instead
+(`<dir>/<name>.proto`, `<dir>/google/protobuf/descriptor.proto`, any revision, not
+checksum-checked). Offline on a first run, or when the download fails, paths stay
+numbered with one `warning: Warp field names unavailable (…)` line, and the export
+still runs.
+
+For each walked node the overlay:
 
 - rewrites the numbered path to a semantic one, e.g. `5.4.2.1` →
   `messages.tool_call.run_shell_command.command`;
@@ -378,10 +392,12 @@ by `build.rs` (no protobuf dependency at runtime). For each walked node the over
   emitted as a string), keeps the original numbered path and sets
   `meta.confidence: "schema-mismatch"`. It never silently relabels.
 
-The pinned schema rev is recorded in `examples/gen-schema-lookup.rs`
-(`SCHEMA_REV`). If your installed Warp predates that rev, a larger share of
+If your installed Warp is newer or older than the pinned rev, a larger share of
 paths fall back to numbered form with `schema-mismatch` (still correct, just
-less readable) — bump the rev and regenerate.
+less readable): point `AGENT_BLACKBOX_WARP_PROTOS` at a matching copy, or bump
+`SCHEMA_REV` and the pins in `proto_fetch.rs`. Streaming deltas are collapsed
+(see Compaction) only when the schema names their `tool_call_id`, so a Warp export
+without the schema holds many more `agent_message` events.
 
 ---
 
@@ -413,7 +429,6 @@ src/
   tests/                  — unit tests, Given/When/Then (+ fixtures/), including the
                             architecture test enforcing the dependency rule
 tests/                    — CLI integration tests (run the built binary)
-examples/gen-schema-lookup.rs — Warp schema lookup generator
 ```
 
 The use case depends only on the ports; every source is a sibling adapter
@@ -425,21 +440,15 @@ implementing `SessionReader`, and the JSONL store implements `SessionStore`.
 cargo build --release              # target/release/agent-blackbox
 cargo test                         # unit + CLI integration tests
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
-cargo run --example gen-schema-lookup  # download the Warp protos at the pinned rev and generate generated/proto_schema.rs
 ```
 
-**Warp schema and licensing.** The Warp protobuf schemas
-([`warpdotdev/warp-proto-apis`](https://github.com/warpdotdev/warp-proto-apis)) are
-AGPL-3.0, so neither the `.proto` files nor the generated lookup are vendored here:
-without `generated/proto_schema.rs` the table is empty and Warp protobuf paths stay
-numbered (`meta.confidence: "schema-mismatch"`) until you run
-`cargo run --example gen-schema-lookup`, which downloads the protos at the pinned rev and
-writes the readable lookup locally (`generated/` is git-ignored: do not commit it), then
-rebuild. `build.rs` compiles it in when present (`PROTO_SCHEMA_RS=<file>` points it
-elsewhere). The other sources never use the schema. The unit tests use a small
-hand-trimmed schema (`src/tests/fixtures/test_proto_schema.rs`). To bump the rev, change
-`SCHEMA_REV` in `examples/gen-schema-lookup.rs` and re-run the generator; it needs no
-`protoc` and no protobuf library.
+**Warp schema and licensing.** No Warp proto (AGPL-3.0) is vendored here, nor any
+table derived from one: the binary fetches them at run time (see Schema-aware field
+paths). Tests never reach the network: unit tests use a small hand-trimmed schema
+(`src/tests/fixtures/test_proto_schema.rs`) and an injected fetcher, CLI tests a
+hand-written stand-in `task.proto` (`tests/fixtures/warp-protos/`). To bump the rev,
+change `SCHEMA_REV` and the 16 SHA-256 pins in `src/adapters/warp/proto_fetch.rs`;
+no `protoc` and no protobuf library are needed.
 
 Tests use file-backed fixture DBs (no real store needed) and an in-memory or loopback
 (`127.0.0.1`) fake of the Langfuse v2 endpoint (never the real API), and follow
@@ -455,6 +464,8 @@ Given/When/Then.
 - **Time filters use the last activity.** `--since` / `--until` compare the
   conversation's last-activity stamp: a conversation started inside the range
   but still active after `--until` is left out.
+- **Warp's first export needs the network** once, to fetch the protos (≈ 180 KB);
+  without it, field paths stay numbered for that run.
 - **Langfuse is as fast as its API.** Each request can take several seconds;
   changed sessions are fetched 8 at a time, and a narrow `--since` keeps the
   first pass short. Later runs only fetch what changed.
@@ -473,7 +484,7 @@ Given/When/Then.
   stay `agent_message` events and streamed deltas are not collapsed.
 - **Memory grows with the store**: the changed conversations of a run are held
   in memory until written (about 2.7 GB peak for a 3.6 GB Claude Code store and
-  3.4 GB for a 626 MB Warp database on a first export; a re-run with few changes
+  2.5 GB for a 626 MB Warp database on a first export; a re-run with few changes
   stays small).
 - **`did_execute`** (blocks) is read but not currently emitted in event `meta`.
 - Warp default DB discovery is macOS-specific.

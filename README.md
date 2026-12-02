@@ -100,7 +100,7 @@ Filters combine. Dates are UTC: `2026-11-01`, `2026-11-01T09:30:00Z` or `2026-11
 | `claude-code` | `~/.claude/projects/**/*.jsonl`                           | a session, its subagent transcripts included              |
 | `hermes`      | `<HERMES_HOME>/state.db` (SQLite, read-only)              | a session, its compression continuations and delegate subagents included |
 | `langfuse`    | a Langfuse project, v2 observations API (read-only)       | a Langfuse session, else a session-less trace; records the `userId` |
-| `warp`        | Warp's local SQLite DB (macOS), via a read-only snapshot  | a conversation, subagents included; assistant text recovered from protobuf blobs |
+| `warp`        | Warp's local SQLite DB (macOS), via a read-only snapshot  | a conversation, subagents included; assistant text recovered from protobuf blobs, fields named from Warp's schema (fetched once) |
 | `oz`          | headless `oz agent run` runs, through the `oz` CLI or saved JSON | one run, with its token usage                      |
 
 Your agent isn't listed? [Write the next adapter](docs/ADAPTERS.md) — one `SessionReader`
@@ -216,7 +216,7 @@ Measured on one developer's real stores (Apple silicon laptop, release build, `/
 | --- | --- | --- | --- |
 | Claude Code, first export | 3.6 GB of transcripts → 4,737 sessions, 268,703 events | 6 s (18 s with a cold disk cache) | 2.7 GB |
 | Claude Code, re-run, nothing changed | same | 0.8 s | 21 MB |
-| Warp, first export | 626 MB database → 514 conversations, 1.1 M events | 16 s | 3.4 GB |
+| Warp, first export | 626 MB database → 514 conversations, 93,721 events | 14 s | 2.5 GB |
 | Warp, re-run, nothing changed | same | 2.4 s | 590 MB |
 | Langfuse Cloud, one day (`--since`) | 268 sessions, 22,510 events | 3 min (network-bound) | — |
 
@@ -233,9 +233,10 @@ is a single ~4.5 MB file, SQLite bundled.
 - [Adapters](docs/ADAPTERS.md) — how sources are read, how to write one
 - [Changelog](CHANGELOG.md) — coming from `agent-session-capture`? See *Migrating*.
 
-**Warp schema (AGPL).** The Warp protobuf schemas are not vendored. Without them Warp assistant
-text is still recovered, with numbered field paths; run `cargo run --example gen-schema-lookup`
-to download them and get readable paths, then rebuild ([details](docs/REFERENCE.md#develop)).
+**Warp schema (AGPL).** Warp's protobuf schemas are AGPL-3.0, so the binary does not ship them:
+on the first Warp export it downloads them at a pinned revision, checks every file's SHA-256 and
+caches them, to name Warp's fields (`messages.tool_call.run_shell_command.command` rather than
+`5.4.2.1`). Offline, paths stay numbered ([details](docs/REFERENCE.md#schema-aware-field-paths-agent_message-events)).
 
 ```bash
 cargo test                                   # fixture-based, no real session store needed
