@@ -6,6 +6,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::adapters::langfuse::observation_lister::{LangfuseObservation, LangfuseObservationLister, ObservationQuery};
+use crate::adapters::parallel::parallel_map_with;
 use crate::domain::merge_events::stable_sort_by;
 use crate::domain::models::{EventDraft, EventKind, Role, SessionInfo, Source};
 use crate::domain::ordered_map::OrderedMap;
@@ -18,6 +19,9 @@ use crate::js::{Object, Value, date, json};
 
 const TOOL_TYPES: [&str; 2] = ["TOOL", "SPAN"];
 const SHELL_TOOLS: [&str; 3] = ["terminal", "run_shell_command", "Bash"];
+
+/// Sessions fetched at once: the API answers slowly, the CPU work is small.
+const REQUESTS_IN_FLIGHT: usize = 8;
 
 pub struct LangfuseConversationReader<C: LangfuseObservationLister> {
     client: C,
@@ -77,6 +81,28 @@ impl<C: LangfuseObservationLister> LangfuseConversationReader<C> {
         })
     }
 
+    /// The activity of one conversation, without listing the whole project:
+    /// a session's roots name its traces; an id that names no session is a trace.
+    fn activity_of_one(&self, conversation: &str) -> Result<Vec<LangfuseObservation>, ReadError> {
+        let roots = self.client.list_activity(&ObservationQuery {
+            session_id: Some(conversation.to_string()),
+            ..Default::default()
+        })?;
+        let trace_ids: Vec<String> = if roots.is_empty() {
+            vec![conversation.to_string()]
+        } else {
+            trace_ids_in(roots.iter()).map(str::to_string).collect()
+        };
+        let mut activity = Vec::new();
+        for trace_id in trace_ids {
+            activity.extend(self.client.list_activity(&ObservationQuery {
+                trace_id: Some(trace_id),
+                ..Default::default()
+            })?);
+        }
+        Ok(activity)
+    }
+
     /// A windowed activity pass only sees a session's recent traces: its roots name them all.
     fn trace_ids_of(&self, group: &ConversationGroup, windowed: bool) -> Result<Vec<String>, ReadError> {
         if !windowed || !group.is_session {
@@ -99,7 +125,7 @@ impl<C: LangfuseObservationLister> LangfuseConversationReader<C> {
     }
 }
 
-impl<C: LangfuseObservationLister> SessionReader for LangfuseConversationReader<C> {
+impl<C: LangfuseObservationLister + Sync> SessionReader for LangfuseConversationReader<C> {
     /// One content-less pass enumerates the conversations active at/after
     /// `--since` (every trace of a session is one group, stamped with the
     /// latest `updatedAt`); only the changed groups are then fetched, trace by
@@ -115,30 +141,40 @@ impl<C: LangfuseObservationLister> SessionReader for LangfuseConversationReader<
                 ..Default::default()
             },
         };
-        let mut activity = self.client.list_activity(&query)?;
-        if cutoff.is_some() {
-            let roots = self.session_roots_of_cut_traces(&activity)?;
-            activity.extend(roots);
-        }
-        let mut groups = group_by_conversation(&activity)?;
-        if let Some(conversation) = &options.conversation {
-            groups.retain(|g| &g.info.conversation_id == conversation);
-        }
+        let mut groups = match &options.conversation {
+            Some(conversation) => {
+                let activity = self.activity_of_one(conversation)?;
+                let mut groups = group_by_conversation(&activity)?;
+                groups.retain(|g| {
+                    &g.info.conversation_id == conversation
+                        && g.info
+                            .last_modified
+                            .as_ref()
+                            .is_none_or(|s| options.admits_activity(date::parse(s)))
+                });
+                groups
+            }
+            None => {
+                let mut activity = self.client.list_activity(&query)?;
+                if cutoff.is_some() {
+                    let roots = self.session_roots_of_cut_traces(&activity)?;
+                    activity.extend(roots);
+                }
+                group_by_conversation(&activity)?
+            }
+        };
         groups.retain(|g| {
             g.info
                 .last_modified
                 .as_ref()
                 .is_none_or(|s| options.admits_until(date::parse(s)))
         });
+        let windowed = cutoff.is_some() && options.conversation.is_none();
+        let changed: Vec<&ConversationGroup> = groups.iter().filter(|g| should_gather(&g.info, options)).collect();
+        let gathered = parallel_map_with(REQUESTS_IN_FLIGHT, &changed, |group| self.gather_group(group, windowed));
         let mut reads = OrderedMap::new();
-        for group in &groups {
-            if !should_gather(&group.info, options) {
-                continue;
-            }
-            reads.insert(
-                group.info.conversation_id.clone(),
-                self.gather_group(group, cutoff.is_some())?,
-            );
+        for (group, gather) in changed.iter().zip(gathered) {
+            reads.insert(group.info.conversation_id.clone(), gather?);
         }
         Ok(SessionsRead {
             source: Source::Langfuse,
