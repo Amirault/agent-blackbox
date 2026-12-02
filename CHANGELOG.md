@@ -40,13 +40,17 @@ It continues `agent-session-capture`, whose history it keeps.
 - Warp: task blobs of any size are walked (the largest ones were dropped).
 - Warp: a full export is about 5× faster (memory-mapped reads, one pass per
   table).
+- Langfuse: changed sessions are fetched 8 at a time and `--conversation`
+  reads only that session (5× faster for one conversation); the
+  missing-credentials error no longer asks for the optional `LANGFUSE_HOST`.
+- oz: every run id is checked before `oz` is called.
 - Every exported line is strict JSON: a lone UTF-16 surrogate in a source is
   written as U+FFFD.
 - `--since` / `--until` reject days that do not exist (`2026-11-31`) and accept
   a space-separated datetime (`2026-09-25 18:30:02`).
 - Clearer messages: `-h` on stdout, a hint for the removed `--id` /
-  `--sessions`, and a `--conversation` outside the time window is no longer
-  called unknown.
+  `--sessions`, a `--conversation` outside the time window is no longer
+  called unknown, the tally quotes the `--grep` text and reads `1 session`.
 
 ### Removed
 
