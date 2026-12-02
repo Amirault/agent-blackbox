@@ -32,6 +32,9 @@ pub fn run_cli(args: &[&str], cwd: &str, env: &[(&str, &str)]) -> CliResult {
             command.env_remove(name);
         }
     }
+    // Never reach the network for Warp's protos: a missing local copy keeps
+    // numbered paths, as an offline first run does. A test may override it.
+    command.env("AGENT_BLACKBOX_WARP_PROTOS", "/nonexistent/agent-blackbox-test-protos");
     for (k, v) in env {
         command.env(k, v);
     }

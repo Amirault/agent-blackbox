@@ -12,6 +12,10 @@ use crate::adapters::langfuse::observation_client::LangfuseObservationClient;
 use crate::adapters::oz::conversation_reader::OzConversationReader;
 use crate::adapters::oz::run_store::OzRuns;
 use crate::adapters::warp::conversation_reader::WarpConversationReader;
+use crate::adapters::warp::proto_fetch::{
+    HttpFetcher, LOCAL_PROTOS_ENV, PINNED, ProtoOrigin, default_cache_dir, load_table,
+};
+use crate::adapters::warp::proto_schema;
 use crate::adapters::warp::sqlite_snapshot::WarpSqliteAdapter;
 use crate::cli::report::{RunReport, format_session_report};
 use crate::domain::models::Source;
@@ -314,6 +318,10 @@ fn export_sessions(args: &CliArgs, source: Source, grep_kinds: Vec<String>) -> O
     let Some(extracted_at) = date::to_iso_string(date::now_ms()) else {
         return Outcome::error(vec!["error: the system clock is out of range".to_string()], 1);
     };
+    let schema_warning = match source {
+        Source::Warp => install_warp_schema().err(),
+        _ => None,
+    };
     let reader = reader_for(args, source);
     let store = JsonlSessionStore::new(args.out.as_deref().unwrap_or("out"));
     let summary = extract_sessions(
@@ -330,8 +338,34 @@ fn export_sessions(args: &CliArgs, source: Source, grep_kinds: Vec<String>) -> O
             extracted_at,
         },
     );
-    match summary {
+    let mut outcome = match summary {
         Ok(summary) => Outcome::from_report(format_session_report(&summary)),
         Err(error) => Outcome::error(vec![format!("error: {}", error.message())], error.exit_code()),
+    };
+    if let Some(reason) = schema_warning {
+        outcome.stderr.insert(
+            0,
+            format!("warning: Warp field names unavailable ({reason}) — protobuf field paths stay numbered"),
+        );
     }
+    outcome
+}
+
+/// Install the Warp field table for this run: from the local copy named by
+/// `AGENT_BLACKBOX_WARP_PROTOS`, else the pinned protos (cached, or fetched).
+fn install_warp_schema() -> Result<(), String> {
+    let local = std::env::var_os(LOCAL_PROTOS_ENV).filter(|dir| !dir.is_empty());
+    let table = match &local {
+        Some(dir) => load_table(&ProtoOrigin::Local(std::path::Path::new(dir)))?,
+        None => {
+            let cache_dir = default_cache_dir().ok_or("no home directory for the cache")?;
+            load_table(&ProtoOrigin::Pinned {
+                cache_dir: &cache_dir,
+                fetcher: &HttpFetcher,
+                pins: &PINNED,
+            })?
+        }
+    };
+    proto_schema::install(&table);
+    Ok(())
 }

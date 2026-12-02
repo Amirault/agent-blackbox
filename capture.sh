@@ -52,7 +52,7 @@ needs_build() {
   [[ -n "${AGENT_BLACKBOX_BIN:-}" ]] && return 1
   [[ ! -x "${BIN}" ]] && return 0
   # Rebuild when a source changed since the last build (e.g. after a git pull).
-  [[ -n "$(find "${TOOL_DIR}/src" "${TOOL_DIR}/Cargo.toml" "${TOOL_DIR}/Cargo.lock" "${TOOL_DIR}/build.rs" \
+  [[ -n "$(find "${TOOL_DIR}/src" "${TOOL_DIR}/Cargo.toml" "${TOOL_DIR}/Cargo.lock" \
     -newer "${BIN}" -print -quit 2>/dev/null)" ]]
 }
 if needs_build; then

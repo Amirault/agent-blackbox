@@ -1,12 +1,16 @@
 //! Field-number → name lookup for Warp's protobuf `Task` schema.
 //!
-//! The Warp protos (`warpdotdev/warp-proto-apis`) are AGPL-3.0, so neither the
-//! `.proto` files nor the generated table are vendored: the table is generated
-//! locally (`cargo run --example gen-schema-lookup`) into
-//! `generated/proto_schema.rs`, which `build.rs` compiles in when present.
-//! Without it the table is empty and every Warp protobuf path keeps its
-//! numbered form with `meta.confidence: "schema-mismatch"` — correct, just
-//! less readable. Claude Code, Hermes and Langfuse never use it.
+//! The Warp protos (`warpdotdev/warp-proto-apis`) are AGPL-3.0, so this binary
+//! ships neither the `.proto` files nor a table derived from them: the table is
+//! built at run time ([`super::proto_parse`]) from protos downloaded for the
+//! user's own run ([`super::proto_fetch`]) and installed for the process.
+//! Without it every Warp protobuf path keeps its numbered form with
+//! `meta.confidence: "schema-mismatch"` — correct, just less readable. The
+//! other sources never use it.
+
+use std::sync::OnceLock;
+
+use super::proto_parse::OwnedTable;
 
 /// Whether a field holds a nested message or a leaf (scalar, string, enum).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,21 +57,47 @@ impl Schema {
 
 pub const ROOT_TYPE: &str = "warp.multi_agent.v1.Task";
 
-mod generated {
-    use super::{FieldInfo, Kind, TypeEntry};
-    include!(concat!(env!("OUT_DIR"), "/proto_schema.rs"));
+/// A table with no type: every Warp protobuf path keeps its numbered form.
+#[cfg(not(test))]
+static EMPTY: Schema = Schema { types: &[] };
+
+/// The schema the overlay uses once [`install`] ran for this process.
+static INSTALLED: OnceLock<&'static Schema> = OnceLock::new();
+
+/// Make `table` the schema of this process (first call wins). The table lives
+/// as long as the process, as a compiled-in one would.
+pub fn install(table: &OwnedTable) {
+    let _ = INSTALLED.set(leak(table));
 }
 
-/// The pinned upstream revision of the Warp protos.
-pub use generated::SCHEMA_REV;
+fn leak(table: &OwnedTable) -> &'static Schema {
+    let leak_str = |s: &str| -> &'static str { Box::leak(s.to_string().into_boxed_str()) };
+    let types: Vec<TypeEntry> = table
+        .iter()
+        .map(|(name, fields)| {
+            let fields: Vec<FieldInfo> = fields
+                .values()
+                .map(|f| FieldInfo {
+                    number: f.number,
+                    name: leak_str(&f.name),
+                    kind: f.kind,
+                    child: f.child.as_deref().map(leak_str),
+                    oneof: f.oneof.as_deref().map(leak_str),
+                })
+                .collect();
+            TypeEntry {
+                name: leak_str(name),
+                fields: Box::leak(fields.into_boxed_slice()),
+            }
+        })
+        .collect();
+    Box::leak(Box::new(Schema {
+        types: Box::leak(types.into_boxed_slice()),
+    }))
+}
 
-/// The schema compiled into this binary (empty unless generated locally).
-pub static PROTO_SCHEMA: Schema = Schema {
-    types: generated::TYPES,
-};
-
-/// The schema the overlay uses: the generated one, or under `cargo test` the
-/// small hand-trimmed test schema (as the original vitest alias did).
+/// The schema the overlay uses: the installed one (empty when none was), or
+/// under `cargo test` the small hand-trimmed test schema.
 pub fn active_schema() -> &'static Schema {
     #[cfg(test)]
     {
@@ -75,6 +105,6 @@ pub fn active_schema() -> &'static Schema {
     }
     #[cfg(not(test))]
     {
-        &PROTO_SCHEMA
+        INSTALLED.get().copied().unwrap_or(&EMPTY)
     }
 }

@@ -19,6 +19,7 @@ path = "src/main.rs"
 
 [dependencies]
 rusqlite = { version = "0.40.2", features = ["bundled"] }
+sha2 = "0.10"
 ureq = "3.4.2"
 
 [profile.release]

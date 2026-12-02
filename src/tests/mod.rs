@@ -24,5 +24,6 @@ mod protobuf_walk;
 mod query_reader_block_reader;
 mod schema_overlay;
 mod task_reader;
+mod warp_proto_fetch;
 mod warp_session_reader;
 mod warp_sqlite_adapter;
