@@ -1,8 +1,7 @@
 //! Port of `langfuseSessionReader.test.ts`: sessions mode over Langfuse.
 
 use crate::adapters::jsonl::session_store::JsonlSessionStore;
-use std::cell::RefCell;
-use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 use super::fixtures::TempDir;
 use super::fixtures::langfuse_observations::{generation, terminal_call, trace_root};
@@ -16,7 +15,7 @@ use crate::js::{Object, Value, date, json, path};
 use crate::usecases::extract_sessions::{ExtractSessionsOptions, extract_sessions};
 
 type RecordedQuery = (&'static str, ObservationQuery);
-type Queries = Rc<RefCell<Vec<RecordedQuery>>>;
+type Queries = Arc<Mutex<Vec<RecordedQuery>>>;
 
 /// The fields `fields=core,basic,time` returns: no input, output nor metadata.
 fn activity_of(observation: &LangfuseObservation) -> LangfuseObservation {
@@ -37,7 +36,7 @@ struct FakeLister {
 
 impl LangfuseObservationLister for FakeLister {
     fn list_activity(&self, query: &ObservationQuery) -> Result<Vec<LangfuseObservation>, ReadError> {
-        self.queries.borrow_mut().push(("activity", query.clone()));
+        self.queries.lock().expect("queries").push(("activity", query.clone()));
         Ok(self
             .observations
             .iter()
@@ -64,7 +63,10 @@ impl LangfuseObservationLister for FakeLister {
     }
 
     fn list_observations(&self, query: &ObservationQuery) -> Result<Vec<LangfuseObservation>, ReadError> {
-        self.queries.borrow_mut().push(("observations", query.clone()));
+        self.queries
+            .lock()
+            .expect("queries")
+            .push(("observations", query.clone()));
         Ok(self
             .observations
             .iter()
@@ -80,7 +82,7 @@ impl LangfuseObservationLister for FakeLister {
 }
 
 fn create_reader(observations: Vec<LangfuseObservation>) -> (LangfuseConversationReader<FakeLister>, Queries) {
-    let queries: Queries = Rc::default();
+    let queries: Queries = Arc::default();
     let client = FakeLister {
         observations,
         queries: queries.clone(),
@@ -242,7 +244,10 @@ fn since_enumerates_only_the_recent_session_with_its_traces_grouped_under_the_ro
             ("hermes-0419", "second answer"),
         ]
     );
-    assert_eq!(queries.borrow()[0], ("activity", since("2026-10-01T00:00:00.000Z")));
+    assert_eq!(
+        queries.lock().expect("queries")[0],
+        ("activity", since("2026-10-01T00:00:00.000Z"))
+    );
 }
 
 #[test]
@@ -286,7 +291,7 @@ fn since_exports_every_trace_of_a_session_not_only_the_recent_one() {
         ]
     );
     assert_eq!(
-        *queries.borrow(),
+        *queries.lock().expect("queries"),
         vec![
             ("activity", since("2026-10-01T00:00:00.000Z")),
             ("activity", by_session("hermes-0419")),
@@ -337,7 +342,7 @@ fn since_joins_a_cut_trace_to_its_session_once_without_a_file_of_its_own() {
         ]
     );
     assert_eq!(
-        *queries.borrow(),
+        *queries.lock().expect("queries"),
         vec![
             ("activity", since("2026-10-01T00:00:00.000Z")),
             ("activity", by_trace("tr-0419-cut")),
@@ -369,9 +374,10 @@ fn conversation_gathers_exactly_that_one_even_with_an_unchanged_stored_stamp() {
         vec![("hermes-0412", "old"), ("hermes-0412", "old answer")]
     );
     assert_eq!(
-        *queries.borrow(),
+        *queries.lock().expect("queries"),
         vec![
-            ("activity", ObservationQuery::default()),
+            ("activity", by_session("hermes-0412")),
+            ("activity", by_trace("tr-0412")),
             ("observations", by_trace("tr-0412"))
         ]
     );
@@ -410,7 +416,7 @@ fn unchanged_stored_stamp_skips_the_fetch_while_a_changed_session_is_fetched_tra
     );
     assert_eq!(result.reads.keys().collect::<Vec<_>>(), vec!["hermes-0420"]);
     assert_eq!(
-        *queries.borrow(),
+        *queries.lock().expect("queries"),
         vec![
             ("activity", since("2026-10-01T00:00:00.000Z")),
             ("activity", by_session("hermes-0420")),
@@ -469,7 +475,7 @@ fn since_with_a_session_less_trace_wholly_in_the_window_makes_no_lookup() {
         vec!["tr-solo"]
     );
     assert_eq!(
-        *queries.borrow(),
+        *queries.lock().expect("queries"),
         vec![
             ("activity", since("2026-10-01T00:00:00.000Z")),
             ("observations", by_trace("tr-solo"))
@@ -595,7 +601,8 @@ fn extract_sessions_rerun_reports_the_exported_session_unchanged_without_fetchin
     assert!(second.written.is_empty());
     assert_eq!(second.unchanged, vec!["hermes-0419"]);
     let fetched: Vec<RecordedQuery> = queries
-        .borrow()
+        .lock()
+        .expect("queries")
         .iter()
         .filter(|(kind, _)| *kind == "observations")
         .cloned()

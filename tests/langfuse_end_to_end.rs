@@ -247,8 +247,9 @@ fn export_of_2350_observations_follows_the_cursor_and_writes_every_event_once_or
         requests,
         vec![
             (some("core,basic,time"), None, None),
-            (some("core,basic,time"), None, some("page-1000")),
-            (some("core,basic,time"), None, some("page-2000")),
+            (some("core,basic,time"), some("tr-0421"), None),
+            (some("core,basic,time"), some("tr-0421"), some("page-1000")),
+            (some("core,basic,time"), some("tr-0421"), some("page-2000")),
             (some(content), some("tr-0421"), None),
             (some(content), some("tr-0421"), some("page-1000")),
             (some(content), some("tr-0421"), some("page-2000")),
