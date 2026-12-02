@@ -48,29 +48,8 @@ impl<S: ConversationSource> SessionReader for WarpConversationReader<S> {
                 Some(stamp) => parse_stamp_utc(stamp).is_none_or(|activity| options.admits_activity(activity)),
             });
 
-            let mut reads = OrderedMap::new();
-            for info in &selected {
-                if !should_gather(info, options) {
-                    continue;
-                }
-                let cid = vec![info.conversation_id.clone()];
-                let (queries, blocks, tasks) = (read_queries(db, &cid)?, read_blocks(db, &cid)?, read_tasks(db, &cid)?);
-                let mut drafts = queries.drafts;
-                drafts.extend(blocks.drafts);
-                drafts.extend(tasks.drafts);
-                let mut skipped = queries.skipped;
-                skipped.extend(blocks.skipped);
-                skipped.extend(tasks.skipped);
-                reads.insert(
-                    info.conversation_id.clone(),
-                    SessionGather {
-                        drafts,
-                        skipped,
-                        last_modified: info.last_modified.clone(),
-                        user: None,
-                    },
-                );
-            }
+            let changed: Vec<&SessionInfo> = selected.iter().filter(|info| should_gather(info, options)).collect();
+            let reads = gather_conversations(db, &changed)?;
             Ok(SessionsRead {
                 source: Source::Warp,
                 sessions: selected,
@@ -78,6 +57,53 @@ impl<S: ConversationSource> SessionReader for WarpConversationReader<S> {
             })
         })
     }
+}
+
+/// Most conversation ids bound into one query.
+const IDS_PER_QUERY: usize = 500;
+
+/// Events of the changed conversations, read with one pass per table and batch
+/// of ids: `agent_tasks` has no index on `conversation_id`, so a query per
+/// conversation would scan the whole table each time.
+fn gather_conversations(
+    db: &ReadableDb,
+    changed: &[&SessionInfo],
+) -> Result<OrderedMap<String, SessionGather>, ReadError> {
+    let mut reads: OrderedMap<String, SessionGather> = OrderedMap::new();
+    for info in changed {
+        reads.insert(
+            info.conversation_id.clone(),
+            SessionGather {
+                drafts: Vec::new(),
+                skipped: Vec::new(),
+                last_modified: info.last_modified.clone(),
+                user: None,
+            },
+        );
+    }
+    let ids: Vec<String> = changed.iter().map(|info| info.conversation_id.clone()).collect();
+    for batch in ids.chunks(IDS_PER_QUERY) {
+        let (queries, blocks, tasks) = (
+            read_queries(db, batch)?,
+            read_blocks(db, batch)?,
+            read_tasks(db, batch)?,
+        );
+        for draft in queries.drafts.into_iter().chain(blocks.drafts).chain(tasks.drafts) {
+            if let Some(gather) = reads.get_mut(&draft.conversation_id) {
+                gather.drafts.push(draft);
+            }
+        }
+        let skipped: Vec<_> = queries
+            .skipped
+            .into_iter()
+            .chain(blocks.skipped)
+            .chain(tasks.skipped)
+            .collect();
+        if let Some(first) = batch.first().and_then(|id| reads.get_mut(id)) {
+            first.skipped.extend(skipped);
+        }
+    }
+    Ok(reads)
 }
 
 /// Every conversation with its last-activity stamp: the MAX over the

@@ -100,6 +100,10 @@ pub fn sqlite_message(error: &rusqlite::Error) -> String {
     }
 }
 
+/// Map up to 1 GiB of the database: large task blobs live in overflow pages,
+/// which read page by page cost one system call each.
+const MMAP_BYTES: i64 = 1 << 30;
+
 /// Minimal read-only query interface over a SQLite connection.
 pub struct ReadableDb {
     conn: Connection,
@@ -120,9 +124,12 @@ impl ReadableDb {
         if std::fs::metadata(parent).is_err() {
             return Err("Cannot open database because the directory does not exist".to_string());
         }
-        Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)
-            .map(Self::new)
-            .map_err(|e| sqlite_message(&e))
+        let conn =
+            Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)
+                .map_err(|e| sqlite_message(&e))?;
+        conn.pragma_update(None, "mmap_size", MMAP_BYTES)
+            .map_err(|e| sqlite_message(&e))?;
+        Ok(Self::new(conn))
     }
 
     /// `db.prepare(sql).all(...params)`.
