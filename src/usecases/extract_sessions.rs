@@ -19,6 +19,8 @@ pub struct ExtractSessionsOptions {
     pub conversation: Option<String>,
     /// Raw `--grep` value, when given: only sessions whose events contain it are written.
     pub grep: Option<String>,
+    /// `--kind`: the event kinds `--grep` inspects (empty: every kind).
+    pub grep_kinds: Vec<String>,
     /// When true, replace stored session files instead of merging with them.
     pub no_merge: bool,
     /// When this run happened (ISO-8601 UTC), stamped on every written header.
@@ -45,10 +47,11 @@ pub fn extract_sessions(
         until,
         conversation,
         grep,
+        grep_kinds,
         no_merge,
         extracted_at,
     } = options;
-    let session_grep = grep.as_deref().map(SessionGrep::new);
+    let session_grep = grep.as_deref().map(|text| SessionGrep::new(text, &grep_kinds));
 
     let stored = store.scan(source, no_merge).map_err(ReadError::Other)?;
     let mut warnings = stored.warnings;

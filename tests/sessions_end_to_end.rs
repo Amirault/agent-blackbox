@@ -318,3 +318,59 @@ fn a_flag_removed_in_0_3_names_its_replacement() {
         result.stderr
     );
 }
+
+#[test]
+fn grep_with_kind_writes_only_sessions_whose_events_of_that_kind_match() {
+    // Given
+    let s = Setup::new();
+
+    // When
+    let mut args = s.export_args();
+    args.extend(["--grep", "npm test", "--kind", "command,tool_call"]);
+    let result = s.run_cli(&args);
+
+    // Then
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert_eq!(sorted_dir(&s.sessions_dir()), vec!["c1.jsonl"]);
+}
+
+#[test]
+fn kind_without_grep_exits_2_before_any_io() {
+    // Given
+    let s = Setup::new();
+
+    // When
+    let mut args = s.export_args();
+    args.extend(["--kind", "command"]);
+    let result = s.run_cli(&args);
+
+    // Then
+    assert_eq!(result.exit_code, 2);
+    assert!(
+        result.stderr.contains("error: --kind only narrows --grep"),
+        "{}",
+        result.stderr
+    );
+    assert!(!Path::new(&s.out_dir).exists());
+}
+
+#[test]
+fn an_unknown_kind_exits_2_naming_the_known_ones() {
+    // Given
+    let s = Setup::new();
+
+    // When
+    let mut args = s.export_args();
+    args.extend(["--grep", "x", "--kind", "command,shell"]);
+    let result = s.run_cli(&args);
+
+    // Then
+    assert_eq!(result.exit_code, 2);
+    assert!(
+        result
+            .stderr
+            .contains("error: --kind \"shell\" is not one of query, agent_message, command, tool_call, tool_result"),
+        "{}",
+        result.stderr
+    );
+}

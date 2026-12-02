@@ -18,6 +18,7 @@ pub fn export(reader: &dyn SessionReader, out_dir: &str, source: Source) -> Sess
             until: None,
             conversation: None,
             grep: None,
+            grep_kinds: Vec::new(),
             no_merge: false,
             extracted_at: "2026-12-01T09:30:00.000Z".to_string(),
         },

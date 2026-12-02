@@ -60,7 +60,9 @@ It is schema-less where a source schema is opaque (notably Warp's protobuf
      included), `agent_tasks` → assistant text recovered by walking the protobuf
      `task` blob (`kind: "agent_message"`).
 3. **Filters** by `--grep`: only conversations with an event whose content
-   contains the text (ignoring case) are written.
+   contains the text (ignoring case) are written; `--kind` restricts the search
+   to events of those kinds (e.g. `command,tool_call`: what the agent ran, not
+   what it read or was told).
 4. **Orders** each conversation causally (a tool result never precedes its call,
    even across a clock regression), merges it **decay-safe** with its stored file
    and assigns a per-conversation `seq`.
@@ -215,6 +217,7 @@ stdout.
 | `--since <ISO-8601>`      | Only conversations whose last activity is at/after it.                                                              |
 | `--until <ISO-8601>`      | Only conversations whose last activity is at/before it; a bare date includes that whole day.                        |
 | `--grep <text>`           | Only conversations with an event whose content contains the text, ignoring case.                                   |
+| `--kind <kinds>`          | With `--grep` only: search only events of these comma-separated kinds (`query`, `agent_message`, `command`, `tool_call`, `tool_result`).|
 | `--conversation <cid>`    | Exactly one conversation, always re-read (debugging).                                                               |
 | `--no-merge`              | Replace stored files instead of merging (default: merge decay-safe); downgrades guard failures to warnings.        |
 | `--out <dir>`             | Output directory (default `out`; `capture.sh` defaults to the main checkout's `.agent-blackbox/`).                  |
@@ -232,7 +235,7 @@ stdout.
 | ---- | ------- |
 | `0`  | At least one conversation written, or everything already up to date. |
 | `1`  | Zero conversations enumerated (`--since` too recent, `--until` too early, unknown `--conversation`) or none matching `--grep`, or a read/guard failure (a Langfuse API or `oz` failure included; stored files untouched). |
-| `2`  | Usage error (bad or missing flag, unparseable `--since` or `--until`, empty `--grep`, an oz run id that starts with `-`, `--source oz` without `--oz-runs` / `--oz-dir`), or missing Langfuse credentials. |
+| `2`  | Usage error (bad or missing flag, unparseable `--since` or `--until`, empty `--grep`, `--kind` without `--grep` or with an unknown kind, an oz run id that starts with `-`, `--source oz` without `--oz-runs` / `--oz-dir`), or missing Langfuse credentials. |
 
 ---
 

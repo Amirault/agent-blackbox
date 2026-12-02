@@ -101,6 +101,7 @@ fn options() -> ExtractSessionsOptions {
         since: None,
         until: None,
         grep: None,
+        grep_kinds: Vec::new(),
         conversation: None,
         no_merge: false,
         extracted_at: EXTRACTED_AT.to_string(),
@@ -612,6 +613,7 @@ fn grep_writes_only_the_sessions_whose_events_contain_the_text_ignoring_case() {
         &reader(&s.db_path),
         ExtractSessionsOptions {
             grep: Some("LOGIN".to_string()),
+            grep_kinds: Vec::new(),
             ..options()
         },
     );
@@ -634,6 +636,7 @@ fn grep_matches_unchanged_sessions_against_their_stored_file() {
         &reader(&s.db_path),
         ExtractSessionsOptions {
             grep: Some("second".to_string()),
+            grep_kinds: Vec::new(),
             ..options()
         },
     );
@@ -642,4 +645,34 @@ fn grep_matches_unchanged_sessions_against_their_stored_file() {
     assert!(summary.written.is_empty());
     assert_eq!(summary.unchanged, owned(&["c2"]));
     assert_eq!(sorted(summary.unmatched.clone()), owned(&["c1", "c3"]));
+}
+
+#[test]
+fn grep_kinds_limit_the_match_to_events_of_those_kinds() {
+    // Given — c1 ran the command `npm test`; no prompt mentions it
+    let s = setup();
+
+    // When
+    let in_prompts = run(
+        &s.out_dir,
+        &reader(&s.db_path),
+        ExtractSessionsOptions {
+            grep: Some("npm test".to_string()),
+            grep_kinds: vec!["query".to_string()],
+            ..options()
+        },
+    );
+    let in_commands = run(
+        &s.out_dir,
+        &reader(&s.db_path),
+        ExtractSessionsOptions {
+            grep: Some("npm test".to_string()),
+            grep_kinds: vec!["command".to_string(), "tool_call".to_string()],
+            ..options()
+        },
+    );
+
+    // Then
+    assert!(in_prompts.written.is_empty());
+    assert_eq!(written_ids(&in_commands), owned(&["c1"]));
 }
