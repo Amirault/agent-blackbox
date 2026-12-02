@@ -263,7 +263,7 @@ fn grep_writes_only_matching_sessions() {
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert_eq!(sorted_dir(&s.sessions_dir()), vec!["c2.jsonl"]);
     assert!(
-        result.stdout.contains("2 not matching --grep second session"),
+        result.stdout.contains("2 not matching --grep \"second session\""),
         "{}",
         result.stdout
     );

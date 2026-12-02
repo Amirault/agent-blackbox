@@ -53,7 +53,7 @@ pub fn format_session_report(summary: &SessionRunSummary) -> RunReport {
         && summary.unchanged.is_empty()
     {
         let mut stderr = vec![format!(
-            "no session matches --grep {grep} ({} enumerated) — nothing written.",
+            "no session matches --grep \"{grep}\" ({} enumerated) — nothing written.",
             summary.enumerated
         )];
         stderr.extend(warnings);
@@ -70,14 +70,15 @@ pub fn format_session_report(summary: &SessionRunSummary) -> RunReport {
         .map(|w| format!("wrote {} ({} events)", w.path, w.events))
         .collect();
     let mut tally = format!(
-        "{} sessions: {} written, {} unchanged, {} untouched",
+        "{} {}: {} written, {} unchanged, {} untouched",
         summary.enumerated,
+        if summary.enumerated == 1 { "session" } else { "sessions" },
         summary.written.len(),
         summary.unchanged.len(),
         summary.untouched.len()
     );
     if let Some(grep) = &summary.grep {
-        tally.push_str(&format!(", {} not matching --grep {grep}", summary.unmatched.len()));
+        tally.push_str(&format!(", {} not matching --grep \"{grep}\"", summary.unmatched.len()));
     }
     stdout.push(tally);
     let stderr = if warnings.is_empty() {

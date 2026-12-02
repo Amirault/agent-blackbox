@@ -21,7 +21,7 @@ const CONTENT_FIELDS: &str = "core,basic,io,metadata,trace_context";
 const ACTIVITY_FIELDS: &str = "core,basic,time";
 const PAGE_LIMIT: &str = "1000";
 const MAX_RETRIES: u32 = 2;
-const MISSING_CREDENTIALS: &str = "Langfuse credentials missing — set LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY (env, ~/.config/langfuse/capture.env, or --langfuse-env)";
+const MISSING_CREDENTIALS: &str = "Langfuse credentials missing — set LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY (LANGFUSE_HOST defaults to https://cloud.langfuse.com) in the env, ~/.config/langfuse/capture.env, or --langfuse-env";
 
 /// Resolved credentials.
 #[derive(Clone, Debug, PartialEq, Eq)]

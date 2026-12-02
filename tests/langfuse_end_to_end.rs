@@ -15,7 +15,7 @@ use fixtures::fake_langfuse_server::{FakeServerOptions, TEST_PUBLIC_KEY, TEST_SE
 use fixtures::langfuse_observations::{generation, terminal_call, trace_root};
 use js::{Object, Value, date, json, path};
 
-const MISSING_CREDENTIALS_ERROR: &str = "error: Langfuse credentials missing — set LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY (env, ~/.config/langfuse/capture.env, or --langfuse-env)\n";
+const MISSING_CREDENTIALS_ERROR: &str = "error: Langfuse credentials missing — set LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY (LANGFUSE_HOST defaults to https://cloud.langfuse.com) in the env, ~/.config/langfuse/capture.env, or --langfuse-env\n";
 
 /// A temp dir and its `.agent-blackbox` store.
 struct Context {
@@ -198,7 +198,7 @@ fn export_of_2350_observations_follows_the_cursor_and_writes_every_event_once_or
     assert_eq!(result.exit_code, 0, "stderr: {}", result.stderr);
     assert_eq!(
         result.stdout,
-        format!("wrote {out_path} (2350 events)\n1 sessions: 1 written, 0 unchanged, 0 untouched\n")
+        format!("wrote {out_path} (2350 events)\n1 session: 1 written, 0 unchanged, 0 untouched\n")
     );
     let lines: Vec<Object> = read(&out_path)
         .trim_end()
@@ -258,7 +258,7 @@ fn export_of_2350_observations_follows_the_cursor_and_writes_every_event_once_or
 }
 
 #[test]
-fn export_without_any_credential_exits_2_naming_the_three_variables_and_writes_nothing() {
+fn export_without_any_credential_exits_2_naming_the_keys_and_the_default_host_and_writes_nothing() {
     // Given
     let ctx = context();
 

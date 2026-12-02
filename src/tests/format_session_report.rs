@@ -215,7 +215,7 @@ fn grep_run_tallies_the_sessions_not_matching() {
     assert_eq!(report.exit_code, 0);
     assert_eq!(
         report.stdout.last().map(String::as_str),
-        Some("5 sessions: 2 written, 1 unchanged, 1 untouched, 2 not matching --grep login")
+        Some("5 sessions: 2 written, 1 unchanged, 1 untouched, 2 not matching --grep \"login\"")
     );
 }
 
@@ -238,6 +238,6 @@ fn grep_run_without_any_match_exits_1() {
     assert!(report.stdout.is_empty());
     assert_eq!(
         report.stderr[0],
-        "no session matches --grep nowhere (3 enumerated) — nothing written."
+        "no session matches --grep \"nowhere\" (3 enumerated) — nothing written."
     );
 }
