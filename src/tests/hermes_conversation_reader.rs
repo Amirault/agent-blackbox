@@ -43,6 +43,7 @@ fn extract(f: &Fixture) -> Result<SessionRunSummary, ReadError> {
             until: None,
             conversation: None,
             grep: None,
+            grep_kinds: Vec::new(),
             no_merge: false,
             extracted_at: "2026-12-01T09:30:00.000Z".to_string(),
         },

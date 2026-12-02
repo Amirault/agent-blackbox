@@ -77,6 +77,7 @@ jq -r 'select(.kind=="query") | "\(.ts)  \(.content)"' .agent-blackbox/sessions/
 | `--since <ISO-8601>` | Conversations whose last activity is at or after it. |
 | `--until <ISO-8601>` | Conversations whose last activity is at or before it — a bare date includes that whole day. |
 | `--grep <text>` | Conversations with an event whose content contains the text, ignoring case. |
+| `--kind <kinds>` | With `--grep`: only events of these kinds are searched (`query`, `agent_message`, `command`, `tool_call`, `tool_result`), e.g. `--kind command,tool_call` for what the agent actually ran. |
 | `--conversation <id>` | Exactly that conversation, always re-read. |
 
 Filters combine. Dates are UTC: `2026-11-01`, `2026-11-01T09:30:00Z` or `2026-11-01T09:30:00+02:00`.

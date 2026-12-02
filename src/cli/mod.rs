@@ -16,6 +16,7 @@ use crate::adapters::warp::sqlite_snapshot::WarpSqliteAdapter;
 use crate::cli::report::{RunReport, format_session_report};
 use crate::domain::models::Source;
 use crate::domain::ports::SessionReader;
+use crate::domain::session_grep::EVENT_KINDS;
 use crate::domain::stamps::{parse_since_utc, parse_until_utc};
 use crate::js::date;
 use crate::usecases::extract_sessions::{ExtractSessionsOptions, extract_sessions};
@@ -35,6 +36,7 @@ pub struct CliArgs {
     pub since: Option<String>,
     pub until: Option<String>,
     pub grep: Option<String>,
+    pub kind: Option<String>,
     pub conversation: Option<String>,
     pub help: bool,
 }
@@ -75,12 +77,12 @@ impl Outcome {
     }
 }
 
-const USAGE: &str = "usage: agent-blackbox --source warp|claude-code|hermes|langfuse|oz [--since <ISO-8601>] [--until <ISO-8601>] [--grep <text>] [--conversation <cid>] [--no-merge] [--out dir] [--db-path path] [--claude-root dir] [--hermes-db-path path] [--langfuse-env file] [--oz-runs id,…] [--oz-dir dir]";
+const USAGE: &str = "usage: agent-blackbox --source warp|claude-code|hermes|langfuse|oz [--since <ISO-8601>] [--until <ISO-8601>] [--grep <text> [--kind <kinds>]] [--conversation <cid>] [--no-merge] [--out dir] [--db-path path] [--claude-root dir] [--hermes-db-path path] [--langfuse-env file] [--oz-runs id,…] [--oz-dir dir]";
 
 const SOURCE_REQUIRED: &str =
     "error: --source is required for extraction (\"warp\", \"claude-code\", \"hermes\", \"langfuse\", or \"oz\")";
 
-const STRING_OPTIONS: [&str; 12] = [
+const STRING_OPTIONS: [&str; 13] = [
     "out",
     "db-path",
     "hermes-db-path",
@@ -92,6 +94,7 @@ const STRING_OPTIONS: [&str; 12] = [
     "since",
     "until",
     "grep",
+    "kind",
     "conversation",
 ];
 const BOOLEAN_OPTIONS: [&str; 2] = ["no-merge", "help"];
@@ -117,6 +120,7 @@ fn set_string(args: &mut CliArgs, name: &str, value: String) {
         "since" => &mut args.since,
         "until" => &mut args.until,
         "grep" => &mut args.grep,
+        "kind" => &mut args.kind,
         _ => &mut args.conversation,
     };
     *slot = Some(value);
@@ -272,12 +276,41 @@ pub fn run(argv: &[String]) -> Outcome {
     if args.grep.as_deref() == Some("") {
         return Outcome::usage_error(vec!["error: --grep needs a non-empty text".to_string()]);
     }
-    export_sessions(&args, source)
+    let grep_kinds = match grep_kinds(&args) {
+        Ok(kinds) => kinds,
+        Err(outcome) => return outcome,
+    };
+    export_sessions(&args, source, grep_kinds)
+}
+
+/// The `--kind` list: known kinds only, and only together with `--grep`.
+fn grep_kinds(args: &CliArgs) -> Result<Vec<String>, Outcome> {
+    let Some(raw) = &args.kind else {
+        return Ok(Vec::new());
+    };
+    if args.grep.is_none() {
+        return Err(Outcome::usage_error(vec![
+            "error: --kind only narrows --grep: give --grep <text> too".to_string(),
+        ]));
+    }
+    let kinds: Vec<String> = raw
+        .split(',')
+        .map(str::trim)
+        .filter(|kind| !kind.is_empty())
+        .map(str::to_string)
+        .collect();
+    if let Some(unknown) = kinds.iter().find(|kind| !EVENT_KINDS.contains(&kind.as_str())) {
+        return Err(Outcome::usage_error(vec![format!(
+            "error: --kind \"{unknown}\" is not one of {}",
+            EVENT_KINDS.join(", ")
+        )]));
+    }
+    Ok(kinds)
 }
 
 /// The export: exit 2 for a source configuration error (missing
 /// Langfuse credentials), 1 for a read failure or zero sessions, 0 otherwise.
-fn export_sessions(args: &CliArgs, source: Source) -> Outcome {
+fn export_sessions(args: &CliArgs, source: Source, grep_kinds: Vec<String>) -> Outcome {
     let Some(extracted_at) = date::to_iso_string(date::now_ms()) else {
         return Outcome::error(vec!["error: the system clock is out of range".to_string()], 1);
     };
@@ -291,6 +324,7 @@ fn export_sessions(args: &CliArgs, source: Source) -> Outcome {
             since: args.since.clone(),
             until: args.until.clone(),
             grep: args.grep.clone(),
+            grep_kinds,
             conversation: args.conversation.clone(),
             no_merge: args.no_merge,
             extracted_at,
