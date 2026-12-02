@@ -430,6 +430,27 @@ fn given_a_run_id_shaped_like_a_flag_when_listing_runs_should_refuse_it() {
 }
 
 #[test]
+fn given_a_flag_shaped_id_after_a_valid_one_when_listing_runs_should_refuse_before_calling_oz() {
+    // Given
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let store = OzRuns::with_command(
+        vec!["run-a".to_string(), "--x".to_string()],
+        None,
+        FakeOz {
+            calls: calls.clone(),
+            fail: false,
+        },
+    );
+
+    // When
+    let error = store.runs().expect_err("refused");
+
+    // Then
+    assert_eq!(error.exit_code(), 2);
+    assert!(calls.borrow().is_empty(), "{:?}", calls.borrow());
+}
+
+#[test]
 fn given_a_directory_of_saved_runs_when_listing_runs_should_read_each_run_and_conversation() {
     // Given
     let temp = TempDir::new("oz-saved-runs-");
