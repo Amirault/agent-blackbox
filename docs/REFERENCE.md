@@ -312,7 +312,8 @@ Fields:
   `subagent_task_id`, `field_path`, `message_kind`, `fields`, `skills`, `repeat`,
   `merged_count`, `truncated`, `original_len`, `confidence` (Warp agent
   messages); `source_file`, `source_line`, `uuid`, `parent_uuid`,
-  `is_sidechain`, `claude_version`, `input` (Claude Code); `message_id`,
+  `is_sidechain`, `claude_version`, `input`, `message_id`, `message_kind`
+  (Claude Code); `message_id`,
   `message_event_index`, `active`, `compacted` (Hermes); `session_source`
   (Langfuse); `run_id`, `usage` (oz).
 - Content is kept whole: prompts, tool inputs, tool results and command outputs
@@ -465,7 +466,8 @@ Given/When/Then.
   numbered field paths and no `message_kind` / `tool`: tool calls and results
   stay `agent_message` events and streamed deltas are not collapsed.
 - **Memory grows with the store**: the changed conversations of a run are held
-  in memory until written (about 2.9 GB peak for a 3.6 GB Claude Code store on
-  a first export; a re-run with few changes stays small).
+  in memory until written (about 2.7 GB peak for a 3.6 GB Claude Code store and
+  3.4 GB for a 626 MB Warp database on a first export; a re-run with few changes
+  stays small).
 - **`did_execute`** (blocks) is read but not currently emitted in event `meta`.
 - Warp default DB discovery is macOS-specific.

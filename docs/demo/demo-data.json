@@ -1,0 +1,43 @@
+{
+  "provenance": "Recorded from three real headless `claude -p --model haiku` runs in a throwaway project (a 5-line cart.js with an off-by-one discount). The prompts, the agents' sentences (verbatim excerpts of each final answer), the export output and the jq output are real; the transcripts were exported with agent-blackbox 0.3.0 from a copy of that project's transcript folder (`--claude-root projects`). The chat/terminal window is a re-enactment drawn by render.py.",
+  "prompts": [
+    "The discount should apply from 100 included (>=), but it does not. Fix it in cart.js, minimal change.",
+    "Add a tiny test file cart.test.js (plain node:assert, no dependencies) covering a cart worth exactly 100 and its discount, and run it with node.",
+    "Make the README title more descriptive, one line."
+  ],
+  "outcomes": [
+    "Fixed: in `cart.js:4`, the comparison is now `sum >= 100`, so a cart totaling exactly 100 gets the 10% discount.",
+    "I added `cart.test.js` in the shop directory and `node cart.test.js` passes (exit 0).",
+    "The README title is now `# shop: cart totals with a 10% discount on orders of 100 or more`."
+  ],
+  "export_command": "agent-blackbox --source claude-code --claude-root projects",
+  "export_output": [
+    "wrote out/sessions/cacd8645-e32a-4525-aafa-0870a6a57c29.jsonl (10 events)",
+    "wrote out/sessions/80db52b6-ae82-4fa7-a610-6583aedfa654.jsonl (7 events)",
+    "wrote out/sessions/f2b03907-b451-408c-94c3-0888cf00ab74.jsonl (11 events)",
+    "3 sessions: 3 written, 0 unchanged, 0 untouched"
+  ],
+  "grep_command": "agent-blackbox --source claude-code --claude-root projects --grep \"node cart.test\" --out tests-only",
+  "grep_output": [
+    "wrote tests-only/sessions/cacd8645-e32a-4525-aafa-0870a6a57c29.jsonl (10 events)",
+    "3 sessions: 1 written, 0 unchanged, 0 untouched, 2 not matching --grep node cart.test"
+  ],
+  "jq_lines": [
+    "jq -r 'select(.kind==\"query\" or .meta.tool==\"Bash\")",
+    "  | select(.kind!=\"tool_result\")",
+    "  | \"\\(.ts[11:19]) \\(.conversation_id[0:4]) \\(.content)\"' out/sessions/*.jsonl | sort"
+  ],
+  "jq_output": [
+    "23:46:39 80db The discount should apply from 100 included (>=), but it does not. Fix it in cart.js, minimal change.",
+    "23:46:41 80db cat -n cart.js",
+    "23:46:53 cacd Add a tiny test file cart.test.js (plain node:assert, no dependencies) covering a cart worth exactly 100 and its discount, and run it with node.",
+    "23:46:55 cacd ls -la && cat cart.js && git status --short && git diff && cat package.json 2>/dev/null",
+    "23:47:00 cacd node cart.test.js; echo \"exit=$?\"",
+    "23:47:09 f2b0 Make the README title more descriptive, one line.",
+    "23:47:11 f2b0 ls && head -n 5 README.md 2>/dev/null"
+  ],
+  "grep_lines": [
+    "agent-blackbox --source claude-code --claude-root projects \\",
+    "  --grep \"node cart.test\" --out tests-only"
+  ]
+}

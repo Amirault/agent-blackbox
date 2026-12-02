@@ -209,7 +209,18 @@ git clone https://github.com/Amirault/agent-blackbox.git ~/tools/agent-blackbox
 <details>
 <summary><b>⚡ Performance</b></summary>
 
-PERFORMANCE_TABLE
+Measured on one developer's real stores (Apple silicon laptop, release build, `/usr/bin/time -l`):
+
+| Run | Store | Wall time | Peak memory |
+| --- | --- | --- | --- |
+| Claude Code, first export | 3.6 GB of transcripts → 4,737 sessions, 268,703 events | 6 s (18 s with a cold disk cache) | 2.7 GB |
+| Claude Code, re-run, nothing changed | same | 0.8 s | 21 MB |
+| Warp, first export | 626 MB database → 514 conversations, 1.1 M events | 16 s | 3.4 GB |
+| Warp, re-run, nothing changed | same | 2.4 s | 590 MB |
+
+A first export holds the changed conversations in memory until it writes them; later runs only
+read what changed. Warp runs include SQLite's read-only `VACUUM INTO` snapshot. The release binary
+is a single ~4.5 MB file, SQLite bundled.
 
 </details>
 
