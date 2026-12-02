@@ -28,6 +28,25 @@ It continues `agent-session-capture`, whose history it keeps.
 - `capture.sh` writes to `<main checkout>/.agent-blackbox/` (was `.agent-captures/`).
 - A missing Claude Code transcript root fails naming the directory instead of
   exporting nothing.
+- Claude Code events carry their tool id as `meta.tool_call_id`, like every
+  other source (was `meta.tool_use_id`).
+
+### Fixed
+
+- Warp: conversations Warp dropped from `agent_conversations` / `agent_tasks`
+  are exported from their remaining prompts and commands (thousands of
+  prompts were silently left out); exchanges the agent opened itself, with no
+  user input, are skipped instead of reported as schema failures.
+- Warp: task blobs of any size are walked (the largest ones were dropped).
+- Warp: a full export is about 5× faster (memory-mapped reads, one pass per
+  table).
+- Every exported line is strict JSON: a lone UTF-16 surrogate in a source is
+  written as U+FFFD.
+- `--since` / `--until` reject days that do not exist (`2026-11-31`) and accept
+  a space-separated datetime (`2026-09-25 18:30:02`).
+- Clearer messages: `-h` on stdout, a hint for the removed `--id` /
+  `--sessions`, and a `--conversation` outside the time window is no longer
+  called unknown.
 
 ### Removed
 
@@ -42,6 +61,8 @@ It continues `agent-session-capture`, whose history it keeps.
 - Rename `.agent-captures/` to `.agent-blackbox/` to keep merging into your
   stored files (or pass `--out .agent-captures`).
 - Rename `AGENT_CAPTURE_*` environment variables to `AGENT_BLACKBOX_*`.
+- Re-export stored Claude Code files once with `--no-merge`: their tool id key
+  changed, so a merge would keep both copies of each tool event.
 
 ## [0.2.0] — 2026-10-27
 
