@@ -1,51 +1,92 @@
-//! Generator for the Warp protobuf schema lookup used by the Warp adapter.
+//! Warp `.proto` text → field-number/name table, built at run time.
 //!
-//! The Warp protos (`warpdotdev/warp-proto-apis`, AGPL-3.0) are NOT vendored in
-//! this repository. This generator downloads them at the pinned revision (or
-//! reads a local copy given through `PROTO_SCHEMA_DIR`), applies the same
-//! preprocessing the upstream Rust build does:
-//!   - `edition = "2023";` -> `syntax = "proto3";`
-//!   - drop `option features.*` lines
-//!   - drop the `google/protobuf/go_features.proto` import
-//!   - drop `reserved` declarations
-//!
-//! It then parses `task.proto` and every file it imports, resolves field types the
-//! way protobufjs does, and writes `generated/proto_schema.rs` (or `PROTO_OUT`):
-//! a plain table `build.rs` compiles in. No protobuf dependency at runtime.
-//!
-//! The google well-known types come from protobufjs 8.8.0, as the original
-//! TypeScript generator used them: its bundled `descriptor.proto` (downloaded at
-//! that tag) and its built-in "common" definitions (reproduced below).
-//!
-//! Run with:
-//!   cargo run --example gen-schema-lookup
+//! Applies the preprocessing upstream's Rust build applies (`edition = "2023"`
+//! becomes `syntax = "proto3"`; `option features.*`, the `go_features.proto`
+//! import and `reserved` declarations are dropped), parses `task.proto` and every
+//! file it imports, and resolves field types the way protobufjs does. The protos
+//! themselves (AGPL-3.0) are never part of this binary: [`super::proto_fetch`]
+//! downloads them for the user's own run.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::fs;
 
-const SCHEMA_REV: &str = "ac1af7303d2931b0fb485be650a1fbc8b80d5667";
-const UPSTREAM: &str = "https://raw.githubusercontent.com/warpdotdev/warp-proto-apis";
-const UPSTREAM_DIR: &str = "apis/multi_agent/v1";
-const PROTOBUFJS_DESCRIPTOR: &str =
-    "https://raw.githubusercontent.com/protobufjs/protobuf.js/protobufjs-v8.8.0/google/protobuf/descriptor.proto";
-const PROTO_FILES: [&str; 15] = [
-    "attachment",
-    "citations",
-    "conversation_data",
-    "document_content",
-    "file_content",
-    "input_context",
-    "lsp",
-    "options",
-    "orchestration",
-    "request",
-    "response",
-    "skill",
-    "suggestions",
-    "task",
-    "todo",
-];
-const ROOT_TYPE: &str = "warp.multi_agent.v1.Task";
+use super::proto_schema::Kind;
+
+/// One field of the table, owned (see [`super::proto_schema::leak`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnedField {
+    pub number: u32,
+    pub name: String,
+    pub kind: Kind,
+    pub child: Option<String>,
+    pub oneof: Option<String>,
+}
+
+/// The table: message full name → its fields by number.
+pub type OwnedTable = BTreeMap<String, BTreeMap<u32, OwnedField>>;
+
+/// Build the table from the protos (`<name>.proto` → text, plus
+/// `google/protobuf/descriptor.proto`), rooted at `root_file` / `root_type`.
+pub fn build_table(sources: &HashMap<String, String>, root_file: &str, root_type: &str) -> Result<OwnedTable, String> {
+    let mut defs = Definitions::default();
+    let mut queue = vec![root_file.to_string()];
+    let mut loaded = HashSet::new();
+    while let Some(file) = queue.pop() {
+        if !loaded.insert(file.clone()) {
+            continue;
+        }
+        let text = match sources.get(&file) {
+            Some(text) if file.starts_with("google/") => text.clone(),
+            Some(text) => preprocess(text),
+            None => match common_definition(&file) {
+                Some(text) => text.to_string(),
+                None => continue,
+            },
+        };
+        let mut parser = Parser {
+            tokens: tokenize(&text),
+            pos: 0,
+            error: None,
+        };
+        let imports = parser.parse_file(&mut defs);
+        if let Some(error) = parser.error {
+            return Err(format!("{file}: {error}"));
+        }
+        queue.extend(imports);
+    }
+    let mut table = OwnedTable::new();
+    for (full, (scope, fields)) in &defs.messages {
+        let entries = table.entry(full.clone()).or_default();
+        for field in fields {
+            entries.insert(field.number, owned_field(&defs, field, &field.name, scope));
+        }
+    }
+    for (extendee, scope, field) in &defs.extensions {
+        let Resolved::Message(target) = resolve(&defs, extendee, scope) else {
+            continue;
+        };
+        let name = format!(".{}", qualify(scope, &field.name));
+        let owned = owned_field(&defs, field, &name, scope);
+        table.entry(target).or_default().insert(field.number, owned);
+    }
+    if !table.contains_key(root_type) {
+        return Err(format!("root type {root_type} not found in the protos"));
+    }
+    Ok(table)
+}
+
+fn owned_field(defs: &Definitions, field: &FieldDef, name: &str, scope: &str) -> OwnedField {
+    let (kind, child) = match resolve(defs, &field.type_name, scope) {
+        Resolved::Message(child) => (Kind::Message, Some(child)),
+        Resolved::Leaf => (Kind::Leaf, None),
+    };
+    OwnedField {
+        number: field.number,
+        name: name.to_string(),
+        kind,
+        child,
+        oneof: field.oneof.clone(),
+    }
+}
 
 /// protobufjs' built-in definitions of the common well-known types
 /// (`src/common.js`), as proto text. Note the camelCase `Value` fields.
@@ -86,19 +127,7 @@ const SCALARS: [&str; 15] = [
     "sfixed64", "bool", "string", "bytes",
 ];
 
-fn fetch(url: &str) -> String {
-    let mut response = ureq::get(url)
-        .call()
-        .unwrap_or_else(|e| panic!("download failed ({e}): {url}"));
-    response
-        .body_mut()
-        .with_config()
-        .limit(u64::MAX)
-        .read_to_string()
-        .expect("utf-8 proto")
-}
-
-/// Mirror the upstream build.rs preprocessing with plain string operations.
+/// Mirror the preprocessing of upstream's Rust build with plain string operations.
 fn preprocess(content: &str) -> String {
     let kept: Vec<&str> = content
         .split('\n')
@@ -184,6 +213,8 @@ struct Definitions {
 struct Parser {
     tokens: Vec<String>,
     pos: usize,
+    /// The first syntax error met; parsing stops consuming once set.
+    error: Option<String>,
 }
 
 impl Parser {
@@ -197,9 +228,22 @@ impl Parser {
         t
     }
 
+    fn at_end(&self) -> bool {
+        self.pos >= self.tokens.len() || self.error.is_some()
+    }
+
+    fn fail(&mut self, message: String) {
+        if self.error.is_none() {
+            self.error = Some(message);
+        }
+        self.pos = self.tokens.len();
+    }
+
     fn expect(&mut self, wanted: &str) {
         let got = self.next();
-        assert_eq!(got, wanted, "proto parse error near token {}", self.pos);
+        if got != wanted {
+            self.fail(format!("expected `{wanted}`, found `{got}` near token {}", self.pos));
+        }
     }
 
     /// Skip to the end of the current statement (`;`) or balanced block.
@@ -224,7 +268,7 @@ impl Parser {
     fn skip_field_options(&mut self) {
         if self.peek() == "[" {
             let mut depth = 0;
-            loop {
+            while !self.at_end() {
                 let t = self.next();
                 if t == "[" {
                     depth += 1;
@@ -241,7 +285,7 @@ impl Parser {
     fn parse_file(&mut self, defs: &mut Definitions) -> Vec<String> {
         let mut package = String::new();
         let mut imports = Vec::new();
-        while self.pos < self.tokens.len() {
+        while !self.at_end() {
             match self.peek() {
                 "package" => {
                     self.next();
@@ -277,7 +321,7 @@ impl Parser {
         self.expect("extend");
         let extendee = self.next();
         self.expect("{");
-        while self.peek() != "}" {
+        while self.peek() != "}" && !self.at_end() {
             if let Some(field) = self.parse_field(None) {
                 defs.extensions.push((extendee.clone(), scope.to_string(), field));
             }
@@ -291,7 +335,7 @@ impl Parser {
         let full = qualify(scope, &name);
         self.expect("{");
         let mut fields = Vec::new();
-        while self.peek() != "}" {
+        while self.peek() != "}" && !self.at_end() {
             match self.peek() {
                 "message" => self.parse_message(&full, defs),
                 "enum" => {
@@ -305,7 +349,7 @@ impl Parser {
                     self.next();
                     let oneof = self.next();
                     self.expect("{");
-                    while self.peek() != "}" {
+                    while self.peek() != "}" && !self.at_end() {
                         if self.peek() == "option" {
                             self.skip_statement();
                             continue;
@@ -352,7 +396,11 @@ impl Parser {
         };
         let name = self.next();
         self.expect("=");
-        let number: u32 = self.next().parse().expect("field number");
+        let token = self.next();
+        let Ok(number) = token.parse::<u32>() else {
+            self.fail(format!("field number expected, found `{token}`"));
+            return None;
+        };
         self.skip_field_options();
         self.expect(";");
         Some(FieldDef {
@@ -406,109 +454,4 @@ fn resolve(defs: &Definitions, type_name: &str, scope: &str) -> Resolved {
         }
     }
     Resolved::Leaf
-}
-
-fn main() {
-    let local_dir = std::env::var("PROTO_SCHEMA_DIR").ok();
-    let out_path = std::env::var("PROTO_OUT").unwrap_or_else(|_| "generated/proto_schema.rs".to_string());
-
-    let mut sources: HashMap<String, String> = HashMap::new();
-    for name in PROTO_FILES {
-        let text = match &local_dir {
-            Some(dir) => fs::read_to_string(format!("{dir}/{name}.proto")).expect("local proto"),
-            None => fetch(&format!("{UPSTREAM}/{SCHEMA_REV}/{UPSTREAM_DIR}/{name}.proto")),
-        };
-        sources.insert(format!("{name}.proto"), preprocess(&text));
-    }
-    let descriptor = match &local_dir {
-        Some(dir) if fs::metadata(format!("{dir}/google/protobuf/descriptor.proto")).is_ok() => {
-            fs::read_to_string(format!("{dir}/google/protobuf/descriptor.proto")).expect("descriptor")
-        }
-        _ => fetch(PROTOBUFJS_DESCRIPTOR),
-    };
-    sources.insert("google/protobuf/descriptor.proto".to_string(), descriptor);
-
-    // Load task.proto and every file it imports (unknown imports are skipped,
-    // as protobufjs skips them).
-    let mut defs = Definitions::default();
-    let mut queue = vec!["task.proto".to_string()];
-    let mut loaded = HashSet::new();
-    while let Some(file) = queue.pop() {
-        if !loaded.insert(file.clone()) {
-            continue;
-        }
-        let Some(text) = sources
-            .get(&file)
-            .cloned()
-            .or_else(|| common_definition(&file).map(str::to_string))
-        else {
-            continue;
-        };
-        let mut parser = Parser {
-            tokens: tokenize(&text),
-            pos: 0,
-        };
-        queue.extend(parser.parse_file(&mut defs));
-    }
-
-    // Resolve every field; extensions become `.full.name` fields of their extendee.
-    let mut schema: BTreeMap<String, BTreeMap<u32, String>> = BTreeMap::new();
-    for (full, (scope, fields)) in &defs.messages {
-        let entries = schema.entry(full.clone()).or_default();
-        for field in fields {
-            entries.insert(field.number, field_line(&defs, field, &field.name, scope));
-        }
-    }
-    for (extendee, scope, field) in &defs.extensions {
-        let Resolved::Message(target) = resolve(&defs, extendee, scope) else {
-            continue;
-        };
-        let name = format!(".{}", qualify(scope, &field.name));
-        let line = field_line(&defs, field, &name, scope);
-        schema.entry(target).or_default().insert(field.number, line);
-    }
-    assert!(
-        schema.contains_key(ROOT_TYPE),
-        "root type {ROOT_TYPE} not found in parsed schema"
-    );
-
-    let mut out = String::new();
-    out.push_str("// @generated by examples/gen-schema-lookup.rs — DO NOT EDIT.\n");
-    out.push_str(&format!("// Source: warpdotdev/warp-proto-apis @ {SCHEMA_REV}\n"));
-    out.push_str("// Regenerate: cargo run --example gen-schema-lookup\n");
-    out.push_str("// Derived from AGPL-3.0 protos: do not commit this file to a differently licensed repository.\n");
-    out.push_str("// Captures message field numbers -> names (oneof variants are field-number based).\n");
-    out.push_str("// Enums omitted (no varint leaves emitted by the walker).\n\n");
-    out.push_str(&format!("pub const SCHEMA_REV: &str = \"{SCHEMA_REV}\";\n\n"));
-    out.push_str("pub static TYPES: &[TypeEntry] = &[\n");
-    for (name, fields) in &schema {
-        out.push_str(&format!(
-            "    TypeEntry {{\n        name: {name:?},\n        fields: &[\n"
-        ));
-        for line in fields.values() {
-            out.push_str(&format!("            {line}\n"));
-        }
-        out.push_str("        ],\n    },\n");
-    }
-    out.push_str("];\n");
-    if let Some(parent) = std::path::Path::new(&out_path).parent() {
-        fs::create_dir_all(parent).expect("output directory");
-    }
-    fs::write(&out_path, out).expect("write schema");
-    println!("wrote {out_path} ({} types)", schema.len());
-}
-
-fn field_line(defs: &Definitions, field: &FieldDef, name: &str, scope: &str) -> String {
-    let (kind, child) = match resolve(defs, &field.type_name, scope) {
-        Resolved::Message(child) => ("Message", format!("Some({child:?})")),
-        Resolved::Leaf => ("Leaf", "None".to_string()),
-    };
-    let oneof = field
-        .oneof
-        .as_ref()
-        .map_or("None".to_string(), |o| format!("Some({o:?})"));
-    format!(
-        "FieldInfo {{ number: {}, name: {name:?}, kind: Kind::{kind}, child: {child}, oneof: {oneof} }},",
-        field.number
-    )
 }

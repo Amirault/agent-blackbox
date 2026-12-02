@@ -374,3 +374,58 @@ fn an_unknown_kind_exits_2_naming_the_known_ones() {
         result.stderr
     );
 }
+
+fn agent_message_meta(s: &Setup) -> Object {
+    let raw = fs::read_to_string(format!("{}/c1.jsonl", s.sessions_dir())).expect("c1 file");
+    raw.lines()
+        .filter_map(|line| js::json::parse(line).ok()?.as_object().cloned())
+        .find(|event| event.get_str("kind") == Some("agent_message"))
+        .and_then(|event| event.get("meta").and_then(|m| m.as_object()).cloned())
+        .expect("an agent_message with meta")
+}
+
+#[test]
+fn warp_field_paths_are_named_from_the_protos_the_run_was_given() {
+    // Given — a local copy of the protos (a stand-in task.proto naming field 1 `title`)
+    let s = Setup::new();
+    let protos = format!("{}/tests/fixtures/warp-protos", env!("CARGO_MANIFEST_DIR"));
+
+    // When
+    let result = run_cli(
+        &s.export_args(),
+        ROOT,
+        &[("HOME", &s.tmp.path()), ("AGENT_BLACKBOX_WARP_PROTOS", &protos)],
+    );
+
+    // Then
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert!(
+        !result.stderr.contains("Warp field names unavailable"),
+        "{}",
+        result.stderr
+    );
+    let meta = agent_message_meta(&s);
+    assert_eq!(meta.get_str("field_path"), Some("title"));
+    assert_ne!(meta.get_str("confidence"), Some("schema-mismatch"));
+}
+
+#[test]
+fn without_the_protos_warp_paths_stay_numbered_with_one_warning() {
+    // Given — no local copy and no way to fetch (the harness points at a missing folder)
+    let s = Setup::new();
+
+    // When
+    let result = s.run_cli(&s.export_args());
+
+    // Then
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    let warnings: Vec<&str> = result
+        .stderr
+        .lines()
+        .filter(|line| line.starts_with("warning: Warp field names unavailable"))
+        .collect();
+    assert_eq!(warnings.len(), 1, "{}", result.stderr);
+    let meta = agent_message_meta(&s);
+    assert_eq!(meta.get_str("field_path"), Some("1"));
+    assert_eq!(meta.get_str("confidence"), Some("schema-mismatch"));
+}

@@ -1,0 +1,14 @@
+// A hand-written stand-in for Warp's task.proto, for tests only (not Warp's file).
+edition = "2023";
+
+package warp.multi_agent.v1;
+
+option features.field_presence = IMPLICIT;
+
+import "google/protobuf/timestamp.proto";
+
+message Task {
+  string title = 1;
+  reserved 2;
+  google.protobuf.Timestamp created_at = 3;
+}
