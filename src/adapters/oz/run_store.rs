@@ -132,12 +132,14 @@ impl<C: OzCommand> OzRunStore for OzRuns<C> {
                 "--source oz needs --oz-runs <run-id,…> or --oz-dir <dir>".to_string(),
             ));
         }
+        for run_id in &self.run_ids {
+            checked_id("run id", run_id)?;
+        }
         let mut runs = match &self.dir {
             Some(dir) => self.saved_runs(dir)?,
             None => Vec::new(),
         };
         for run_id in &self.run_ids {
-            let run_id = checked_id("run id", run_id)?;
             runs.push(self.get_json(&["run", "get", run_id, "--output-format", "json"])?);
         }
         Ok(runs)
