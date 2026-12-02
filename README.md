@@ -2,85 +2,105 @@
 
 # ✈️ agent-blackbox
 
-### The black box of your coding agents. Every session, every source, one JSONL each.
+### The black box of your coding agents. Every session they ran, back in one place.
 
 Claude Code · Hermes · Warp (incl. headless `oz` runs) · Langfuse → one chronological, greppable JSONL per conversation.
 
 [![CI](https://github.com/Amirault/agent-blackbox/actions/workflows/ci.yml/badge.svg)](https://github.com/Amirault/agent-blackbox/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Rust](https://img.shields.io/badge/rust-stable-b7410e)
+![Rust](https://img.shields.io/badge/rust-1.88%2B-b7410e)
 
 </div>
 
 ## What is it?
 
-Your agents keep their sessions in different places — Claude Code in JSONL transcripts, Hermes and
-Warp in SQLite, server agents in Langfuse — each with its own shape, and some of them forget.
-agent-blackbox reads every one of them, read-only, and exports **each conversation as one
-chronological JSONL file** with the same event schema whatever the source: every prompt, answer,
-tool call and tool result, subagents included.
+You work with AI agents all day. Weeks later you want to know what actually happened — which
+prompt led to that change, which commands ran, how long a task took, what the agent said before
+it gave up. That history exists, but every runtime keeps it in its own place and shape: Claude
+Code in JSONL transcripts, Hermes and Warp in SQLite, server-side agents in Langfuse. Some of them
+quietly forget it.
 
-Then narrow it down: a time range, a text the session mentions, or one conversation.
+**agent-blackbox reads them all, read-only, and writes every conversation to one JSONL file** —
+prompts, answers, tool calls and tool results, subagents included, in order, with the same event
+schema whatever the source. Then you narrow it down: a time range, a text the conversation
+mentions, or one conversation.
+
+<div align="center">
+
+![Three Claude Code sessions, two of them about a cart discount, exported and filtered with --grep](docs/demo/demo.gif)
+
+<sub>Recorded from three real headless <code>claude -p</code> runs; the window is a re-enactment,
+the prompts, commands and export output are real.
+<a href="docs/demo/render.py">How it was made</a></sub>
+
+</div>
 
 ## ⚡ In 60 seconds
 
-**0 · Install once** ([Rust](https://rustup.rs) toolchain, for `cargo`)
+**0 · Install once** — a prebuilt binary from the
+[latest release](https://github.com/Amirault/agent-blackbox/releases/latest) (macOS, Linux), or
+with a [Rust](https://rustup.rs) toolchain:
 
 ```bash
-git clone https://github.com/Amirault/agent-blackbox.git ~/tools/agent-blackbox
-cd ~/tools/agent-blackbox && cargo build --release   # optional: capture.sh builds it on first use
+cargo install --locked --git https://github.com/Amirault/agent-blackbox
 ```
 
-**1 · Export** — from your project folder, naming the agent you used:
+**1 · Export** — name the agent you used:
 
 ```bash
-~/tools/agent-blackbox/capture.sh --source claude-code
-# wrote .agent-captures/sessions/<conversation-id>.jsonl (N events)
+agent-blackbox --source claude-code --out .agent-blackbox
+# wrote .agent-blackbox/sessions/7a6b0c2e-….jsonl (14 events)
 # …
-# 87 sessions: 3 written, 84 unchanged, 0 untouched
+# 87 sessions: 87 written, 0 unchanged, 0 untouched
 ```
 
-`--source` is `claude-code`, `hermes`, `warp`, `langfuse` or `oz` (headless Warp runs, see below).
+`--source` is `claude-code`, `hermes`, `warp`, `langfuse` or `oz` (headless Warp runs).
 
 **2 · Narrow it down**
 
 ```bash
-capture.sh --source warp --since 2026-11-01 --until 2026-11-30      # one month
-capture.sh --source claude-code --grep "checkout bug"               # sessions that mention it
-capture.sh --source hermes --conversation <cid>                     # exactly one
+agent-blackbox --source warp --since 2026-11-01 --until 2026-11-30   # one month
+agent-blackbox --source claude-code --grep "checkout bug"            # conversations that mention it
+agent-blackbox --source hermes --conversation <id>                   # exactly one
 ```
 
 **3 · Read it** — it's plain JSONL:
 
 ```bash
-jq -r 'select(.kind=="query") | "\(.ts)  \(.content)"' .agent-captures/sessions/<cid>.jsonl
+jq -r 'select(.kind=="query") | "\(.ts)  \(.content)"' .agent-blackbox/sessions/*.jsonl
 ```
 
 ## 🎛️ Filters
 
 | Flag | Keeps |
 | --- | --- |
-| `--since <ISO-8601>` | Conversations whose last activity is at/after it. |
-| `--until <ISO-8601>` | Conversations whose last activity is at/before it; a bare date includes that whole day. |
+| `--since <ISO-8601>` | Conversations whose last activity is at or after it. |
+| `--until <ISO-8601>` | Conversations whose last activity is at or before it — a bare date includes that whole day. |
 | `--grep <text>` | Conversations with an event whose content contains the text, ignoring case. |
-| `--conversation <cid>` | Exactly that conversation, always re-read. |
+| `--conversation <id>` | Exactly that conversation, always re-read. |
 
-Filters combine. The run is **incremental**: a re-run reads only the conversations whose
-last-activity stamp changed and leaves every other file untouched (an unchanged one is matched
-against its stored file for `--grep`). It is **decay-safe**: a re-read merges with the stored file,
-so events the store has since evicted stay recoverable; `--no-merge` replaces instead.
-Full reference: [docs/REFERENCE.md](docs/REFERENCE.md).
+Filters combine. Dates are UTC: `2026-11-01`, `2026-11-01T09:30:00Z` or `2026-11-01T09:30:00+02:00`.
+
+## 🔁 Run it again, and again
+
+- **Incremental** — a re-run reads only the conversations whose last-activity stamp changed;
+  every other file is left untouched.
+- **Decay-safe** — stores forget (Warp keeps prompts in a ~10,000-row ring buffer). A re-read
+  merges with the stored file: fresh events win, events the store has since evicted stay.
+- **Guarded** — a corrupt stored file, a file whose name does not match its conversation, or a
+  file of another source stops the run before anything is overwritten. `--no-merge` replaces
+  instead, with a warning per file.
 
 <details>
-<summary><b>🔌 Supported agents (adapters)</b></summary>
+<summary><b>🔌 Supported agents</b></summary>
 
-| `--source`    | Reads                                                    | Highlights                                                  |
-| ------------- | -------------------------------------------------------- | ----------------------------------------------------------- |
-| `claude-code` | `~/.claude/projects/**/*.jsonl`                          | Subagent transcripts join their parent session.             |
-| `hermes`      | `<HERMES_HOME>/state.db` (SQLite, read-only)             | Compression continuations and delegate subagents followed.  |
-| `langfuse`    | A Langfuse project, v2 observations API (read-only)      | Sessions of agents that trace to Langfuse, e.g. on a server; records the `userId`. |
-| `warp`        | Warp's local SQLite DB (macOS), via a read-only snapshot | Recovers assistant text from protobuf blobs, schema-less.   |
-| `oz`          | Headless `oz agent run` runs, from Warp's server via `oz` | Full conversation + token usage; given run ids or saved JSON. |
+| `--source`    | Reads                                                     | One conversation is                                       |
+| ------------- | --------------------------------------------------------- | --------------------------------------------------------- |
+| `claude-code` | `~/.claude/projects/**/*.jsonl`                           | a session, its subagent transcripts included              |
+| `hermes`      | `<HERMES_HOME>/state.db` (SQLite, read-only)              | a session, its compression continuations and delegate subagents included |
+| `langfuse`    | a Langfuse project, v2 observations API (read-only)       | a Langfuse session, else a session-less trace; records the `userId` |
+| `warp`        | Warp's local SQLite DB (macOS), via a read-only snapshot  | a conversation, subagents included; assistant text recovered from protobuf blobs |
+| `oz`          | headless `oz agent run` runs, through the `oz` CLI or saved JSON | one run, with its token usage                      |
 
 Your agent isn't listed? [Write the next adapter](docs/ADAPTERS.md) — one `SessionReader`
 (Cursor, Codex CLI, Aider…). Contributions welcome.
@@ -97,8 +117,8 @@ Name the runs — their ids are printed on the first lines of `oz agent run` —
 directory of runs saved earlier:
 
 ```bash
-~/tools/agent-blackbox/capture.sh --source oz --oz-runs <run-id>,<run-id>
-~/tools/agent-blackbox/capture.sh --source oz --oz-dir ./oz-runs   # {"run":…,"conversation":…} per *.json
+agent-blackbox --source oz --oz-runs <run-id>,<run-id>
+agent-blackbox --source oz --oz-dir ./oz-runs   # {"run":…,"conversation":…} per *.json
 ```
 
 The run's `request_usage` (tokens per model, cache read/write, cost) lands once per conversation,
@@ -107,21 +127,36 @@ as `meta.usage` on its first event.
 </details>
 
 <details>
+<summary><b>📡 Langfuse</b></summary>
+
+For agents that run on a server and trace to [Langfuse](https://langfuse.com). Credentials come
+from `LANGFUSE_HOST` (default `https://cloud.langfuse.com`), `LANGFUSE_PUBLIC_KEY` and
+`LANGFUSE_SECRET_KEY` — the environment first, then `--langfuse-env <file>`, then
+`~/.config/langfuse/capture.env` (dotenv lines). Keys are never printed nor written.
+
+```bash
+agent-blackbox --source langfuse --since 2026-11-01
+```
+
+</details>
+
+<details>
 <summary><b>🧩 How it works</b></summary>
 
 ```mermaid
 flowchart LR
-    S1[(Claude Code<br/>transcripts)] --> R{{"read-only<br/>SessionReader<br/>per source"}}
+    S1[(Claude Code<br/>transcripts)] --> R{{"read-only<br/>reader per source"}}
     S2[(Hermes<br/>state.db)] --> R
     S3[(Warp<br/>SQLite)] --> R
-    S4[(Langfuse / oz<br/>APIs)] --> R
+    S4[(Langfuse · oz<br/>APIs)] --> R
     R --> U["filter by time / text<br/>order causally<br/>merge with stored file"]
-    U --> O[["sessions/&lt;cid&gt;.jsonl"]]
+    U --> O[["sessions/&lt;id&gt;.jsonl"]]
 ```
 
-1. **Enumerate** — each adapter lists the store's conversations with their last-activity stamp.
+1. **Enumerate** — each reader lists the store's conversations with their last-activity stamp.
 2. **Gather** — only the changed ones are read and mapped to one event schema.
-3. **Export** — each conversation is ordered causally, merged with its stored file, written atomically.
+3. **Export** — each conversation is ordered causally (a tool result never precedes its call),
+   merged with its stored file and written atomically.
 
 </details>
 
@@ -131,8 +166,8 @@ flowchart LR
 Strict NDJSON — one header, then one event per line:
 
 ```json
-{"type":"session_header","conversation_id":"…","source":"claude-code","last_modified":"…","extracted_at":"…"}
-{"conversation_id":"…","seq":1,"ts":"2026-06-30T10:10:00.000Z","role":"user","kind":"query","content":"fix the login redirect","meta":{"cwd":"/…"}}
+{"type":"session_header","conversation_id":"7a6b0c2e-…","source":"claude-code","last_modified":"2026-12-01T18:00:31.000Z","extracted_at":"2026-12-01T18:05:00.000Z"}
+{"conversation_id":"7a6b0c2e-…","seq":1,"ts":"2026-12-01T18:00:06.000Z","role":"user","kind":"query","content":"the discount should apply from 100 included…","meta":{"cwd":"/…"}}
 ```
 
 `role`: `user` · `assistant` · `tool` — `kind`: `query` · `agent_message` · `command` ·
@@ -141,13 +176,20 @@ Strict NDJSON — one header, then one event per line:
 </details>
 
 <details>
-<summary><b>🛟 Session stores forget — export often</b></summary>
+<summary><b>🧰 The <code>capture.sh</code> wrapper</b></summary>
 
-Warp keeps prompts in a ~10,000-row ring buffer. Re-running the export is **decay-safe**: fresh
-events win, events already in `.agent-captures/sessions/<cid>.jsonl` fill the gaps. Export at the
-end of a session and the history stays recoverable after the runtime has moved on. Exports made
-from a disposable git worktree land in the **main checkout's** `.agent-captures/`, so they outlive
-the worktree.
+From a clone, `capture.sh` builds the binary on first use (and after the sources change), runs it
+from your current directory and defaults `--out` to the **main git checkout's**
+`.agent-blackbox/` — so an export made in a disposable git worktree outlives the worktree.
+Langfuse and oz exports land in its `langfuse/` and `oz/` sub-stores.
+
+```bash
+git clone https://github.com/Amirault/agent-blackbox.git ~/tools/agent-blackbox
+~/tools/agent-blackbox/capture.sh --source claude-code --since 2026-11-01
+```
+
+`AGENT_BLACKBOX_BIN` runs a prebuilt binary instead; `AGENT_BLACKBOX_CARGO_RUNNER`
+(e.g. `"mise exec rust@stable --"`) runs cargo through a version manager.
 
 </details>
 
@@ -156,21 +198,27 @@ the worktree.
 
 - Live stores are opened **read-only** — Warp through a `VACUUM INTO` snapshot deleted afterwards,
   Hermes through one read-only transaction; Claude Code transcripts are plain files.
-- Nothing is sent anywhere. The only thing written is `.agent-captures/sessions/`. The
-  `langfuse` source only reads your project (`GET` requests to `LANGFUSE_HOST` with your keys,
-  taken from `LANGFUSE_*` or `~/.config/langfuse/capture.env`, never printed).
-- Exports hold your **raw prompts and tool output**: add `.agent-captures/` to your project's
-  `.gitignore` and review a file before sharing it.
-- The `oz` source only reads: it runs `oz run get` and `oz run conversation get` with your
-  existing `oz` login, never anything that changes a run.
+- Nothing is sent anywhere. The only thing written is the output directory. The `langfuse`
+  source only reads your project (`GET` requests to `LANGFUSE_HOST` with your keys); the `oz`
+  source only runs `oz run get` and `oz run conversation get` with your existing `oz` login.
+- Exports hold your **raw prompts and tool output**: keep the output directory out of git (add
+  `.agent-blackbox/` to your `.gitignore`) and review a file before sharing it.
+
+</details>
+
+<details>
+<summary><b>⚡ Performance</b></summary>
+
+PERFORMANCE_TABLE
 
 </details>
 
 <details>
 <summary><b>📚 Docs, development & license</b></summary>
 
+- [Reference](docs/REFERENCE.md) — every flag, exit code, mapping per source, output schema, limitations
 - [Adapters](docs/ADAPTERS.md) — how sources are read, how to write one
-- [Reference](docs/REFERENCE.md) — CLI flags, exit codes, output schema, limitations
+- [Changelog](CHANGELOG.md) — coming from `agent-session-capture`? See *Migrating*.
 
 **Warp schema (AGPL).** The Warp protobuf schemas are not vendored. Without them Warp assistant
 text is still recovered, with numbered field paths; run `cargo run --example gen-schema-lookup`
@@ -179,7 +227,6 @@ to download them and get readable paths, then rebuild ([details](docs/REFERENCE.
 ```bash
 cargo test                                   # fixture-based, no real session store needed
 cargo clippy --all-targets -- -D warnings
-cargo install --locked --path .              # the raw agent-blackbox binary on your PATH
 ```
 
 [MIT](LICENSE) — made by [@Amirault](https://github.com/Amirault).

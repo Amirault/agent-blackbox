@@ -142,7 +142,7 @@ Go through the `capture.sh` wrapper from **your project's** directory:
 ```
 
 It builds the release binary on first use, runs the CLI from your current directory
-and defaults `--out` to the **main git checkout's** `.agent-captures/` store, so an export
+and defaults `--out` to the **main git checkout's** `.agent-blackbox/` store, so an export
 made in a disposable git worktree survives the worktree's removal (Langfuse and oz exports
 land in its `langfuse/` and `oz/` sub-stores). Set
 `AGENT_BLACKBOX_CARGO_RUNNER="mise exec rust@stable --"` (or similar) to run cargo through a
@@ -206,7 +206,7 @@ rows are reported one per line under `warnings:`, never as bare counts.
 | `--grep <text>`           | Only conversations with an event whose content contains the text, ignoring case.                                   |
 | `--conversation <cid>`    | Exactly one conversation, always re-read (debugging).                                                               |
 | `--no-merge`              | Replace stored files instead of merging (default: merge decay-safe); downgrades guard failures to warnings.        |
-| `--out <dir>`             | Output directory (default `out`; `capture.sh` defaults to the main checkout's `.agent-captures/`).                  |
+| `--out <dir>`             | Output directory (default `out`; `capture.sh` defaults to the main checkout's `.agent-blackbox/`).                  |
 | `--db-path <path>`        | Override the live Warp DB path (`--source warp`).                                                                   |
 | `--claude-root <dir>`     | Override Claude Code transcript root (`--source claude-code`, default `~/.claude/projects`).                        |
 | `--hermes-db-path <path>` | Override Hermes `state.db` (`--source hermes`, default `$HERMES_HOME/state.db`).                                    |

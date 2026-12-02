@@ -17,7 +17,7 @@ use js::{Object, Value, date, json, path};
 
 const MISSING_CREDENTIALS_ERROR: &str = "error: Langfuse credentials missing — set LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY (env, ~/.config/langfuse/capture.env, or --langfuse-env)\n";
 
-/// A temp dir and its `.agent-captures` store.
+/// A temp dir and its `.agent-blackbox` store.
 struct Context {
     tmp: TempDir,
     store: String,
@@ -25,7 +25,7 @@ struct Context {
 
 fn context() -> Context {
     let tmp = TempDir::new("lf-e2e-");
-    let store = tmp.join(".agent-captures");
+    let store = tmp.join(".agent-blackbox");
     Context { tmp, store }
 }
 
@@ -317,7 +317,7 @@ fn capture_copy(tmp: &TempDir) -> (String, String) {
 }
 
 fn assert_default_store(capture_args: &[&str], expected_store: &str) {
-    // Given — run from a directory outside any git checkout, so the store is ./.agent-captures
+    // Given — run from a directory outside any git checkout, so the store is ./.agent-blackbox
     let tmp = TempDir::new("lf-e2e-");
     let (script, bin) = capture_copy(&tmp);
     let project = std::fs::canonicalize(&tmp.0)
@@ -346,25 +346,25 @@ fn assert_default_store(capture_args: &[&str], expected_store: &str) {
 
 #[test]
 fn capture_sh_with_source_langfuse_defaults_to_the_langfuse_sub_store() {
-    assert_default_store(&["--source", "langfuse"], ".agent-captures/langfuse");
+    assert_default_store(&["--source", "langfuse"], ".agent-blackbox/langfuse");
 }
 
 #[test]
 fn capture_sh_with_source_equals_langfuse_defaults_to_the_langfuse_sub_store() {
-    assert_default_store(&["--source=langfuse"], ".agent-captures/langfuse");
+    assert_default_store(&["--source=langfuse"], ".agent-blackbox/langfuse");
 }
 
 #[test]
 fn capture_sh_with_source_claude_code_defaults_to_the_store() {
-    assert_default_store(&["--source", "claude-code"], ".agent-captures");
+    assert_default_store(&["--source", "claude-code"], ".agent-blackbox");
 }
 
 #[test]
 fn capture_sh_with_source_oz_defaults_to_the_oz_sub_store() {
-    assert_default_store(&["--source", "oz", "--oz-runs", "run-1"], ".agent-captures/oz");
+    assert_default_store(&["--source", "oz", "--oz-runs", "run-1"], ".agent-blackbox/oz");
 }
 
 #[test]
 fn capture_sh_with_source_equals_oz_defaults_to_the_oz_sub_store() {
-    assert_default_store(&["--source=oz", "--oz-dir", "runs"], ".agent-captures/oz");
+    assert_default_store(&["--source=oz", "--oz-dir", "runs"], ".agent-blackbox/oz");
 }

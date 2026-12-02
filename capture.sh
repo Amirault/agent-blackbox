@@ -7,9 +7,9 @@
 #   relative to YOUR project, not to this tool.
 # - Builds the release binary on first use (and again after the sources change); needs only
 #   `cargo` on PATH. A binary installed with `cargo install --path .` is used when no cargo is found.
-# - Defaults --out to <project>/.agent-captures, where <project> is the MAIN git checkout of
+# - Defaults --out to <project>/.agent-blackbox, where <project> is the MAIN git checkout of
 #   the caller's repository: an export made in a disposable git worktree survives its removal
-#   (the decay-safe merge reads that store). Outside git, ./.agent-captures is used.
+#   (the decay-safe merge reads that store). Outside git, ./.agent-blackbox is used.
 #   --source langfuse and --source oz use their langfuse/ and oz/ sub-stores (files land in
 #   <sub-store>/sessions/). An explicit --out wins.
 # - Set AGENT_BLACKBOX_CARGO_RUNNER (e.g. "mise exec rust@1.99.1 --") to run cargo through a
@@ -41,9 +41,9 @@ default_store() {
   common_dir="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
   if [[ -n "${common_dir}" ]]; then
     # <main checkout>/.git -> <main checkout>; the common dir is the main checkout's .git.
-    echo "$(dirname "${common_dir}")/.agent-captures"
+    echo "$(dirname "${common_dir}")/.agent-blackbox"
   else
-    echo "${PWD}/.agent-captures"
+    echo "${PWD}/.agent-blackbox"
   fi
 }
 
