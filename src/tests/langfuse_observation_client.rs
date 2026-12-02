@@ -19,7 +19,7 @@ use crate::adapters::langfuse::observation_lister::{LangfuseObservationLister, O
 use crate::domain::source_errors::ReadError;
 use crate::js::{Value, path};
 
-const MISSING_CREDENTIALS: &str = "Langfuse credentials missing — set LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY (env, ~/.config/langfuse/capture.env, or --langfuse-env)";
+const MISSING_CREDENTIALS: &str = "Langfuse credentials missing — set LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY (LANGFUSE_HOST defaults to https://cloud.langfuse.com) in the env, ~/.config/langfuse/capture.env, or --langfuse-env";
 const CONTENT_FIELDS: &str = "core,basic,io,metadata,trace_context";
 
 fn write_env_file(file_path: &str, lines: &[&str]) -> String {
@@ -200,22 +200,22 @@ fn assert_missing_credentials(vars: &[(&str, &str)]) {
 }
 
 #[test]
-fn no_key_anywhere_fails_as_a_configuration_error_naming_the_three_variables() {
+fn no_key_anywhere_fails_as_a_configuration_error_naming_the_keys_and_the_default_host() {
     assert_missing_credentials(&[]);
 }
 
 #[test]
-fn only_the_public_key_fails_as_a_configuration_error_naming_the_three_variables() {
+fn only_the_public_key_fails_as_a_configuration_error_naming_the_keys_and_the_default_host() {
     assert_missing_credentials(&[("LANGFUSE_PUBLIC_KEY", "pk-only")]);
 }
 
 #[test]
-fn only_the_secret_key_fails_as_a_configuration_error_naming_the_three_variables() {
+fn only_the_secret_key_fails_as_a_configuration_error_naming_the_keys_and_the_default_host() {
     assert_missing_credentials(&[("LANGFUSE_SECRET_KEY", "sk-only")]);
 }
 
 #[test]
-fn empty_keys_fail_as_a_configuration_error_naming_the_three_variables() {
+fn empty_keys_fail_as_a_configuration_error_naming_the_keys_and_the_default_host() {
     assert_missing_credentials(&[("LANGFUSE_PUBLIC_KEY", ""), ("LANGFUSE_SECRET_KEY", " ")]);
 }
 
