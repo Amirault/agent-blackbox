@@ -5,6 +5,7 @@
 #![allow(dead_code)]
 
 use rusqlite::{Connection, params};
+use std::fmt::Write as _;
 
 const SCHEMA: &str = "
 CREATE TABLE ai_queries (
@@ -103,13 +104,15 @@ pub fn create_fixture(path: &str, wal: bool) -> Connection {
 /// Mimic Warp's per-character bold styling so ANSI stripping is exercised.
 pub fn ansi_wrap(text: &str) -> Vec<u8> {
     text.chars()
-        .map(|c| format!("\x1b[1m{c}\x1b[0m"))
-        .collect::<String>()
+        .fold(String::new(), |mut out, c| {
+            let _ = write!(out, "\x1b[1m{c}\x1b[0m");
+            out
+        })
         .into_bytes()
 }
 
 /// Options of [`seed_query`]; `None` fields take the original defaults.
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 pub struct QuerySeed<'a> {
     pub conversation_id: &'a str,
     pub start_ts: &'a str,
@@ -149,7 +152,9 @@ fn crate_quote(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if u32::from(c) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", u32::from(c));
+            }
             c => out.push(c),
         }
     }
@@ -158,7 +163,7 @@ fn crate_quote(s: &str) -> String {
 }
 
 /// Options of [`seed_block`]; `None` fields take the original defaults.
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 pub struct BlockSeed<'a> {
     pub conversation_id: &'a str,
     pub start_ts: &'a str,

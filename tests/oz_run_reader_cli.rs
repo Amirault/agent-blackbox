@@ -1,5 +1,15 @@
 //! `--source oz` end to end: saved runs (`--oz-dir`) and live runs (`--oz-runs`,
 //! through a fake `oz` executable on `PATH`).
+//!
+//! Test code may assert, as the strict Rust standard allows for tests.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::indexing_slicing,
+    clippy::string_slice
+)]
 
 use agent_blackbox::{adapters, domain, js};
 mod common;

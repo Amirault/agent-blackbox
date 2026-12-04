@@ -8,6 +8,7 @@
 //! downloads them for the user's own run.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::hash::BuildHasher;
 
 use super::proto_schema::Kind;
 
@@ -26,7 +27,11 @@ pub type OwnedTable = BTreeMap<String, BTreeMap<u32, OwnedField>>;
 
 /// Build the table from the protos (`<name>.proto` → text, plus
 /// `google/protobuf/descriptor.proto`), rooted at `root_file` / `root_type`.
-pub fn build_table(sources: &HashMap<String, String>, root_file: &str, root_type: &str) -> Result<OwnedTable, String> {
+pub fn build_table<S: BuildHasher>(
+    sources: &HashMap<String, String, S>,
+    root_file: &str,
+    root_type: &str,
+) -> Result<OwnedTable, String> {
     let mut defs = Definitions::default();
     let mut queue = vec![root_file.to_string()];
     let mut loaded = HashSet::new();
@@ -147,42 +152,50 @@ fn preprocess(content: &str) -> String {
 
 fn tokenize(src: &str) -> Vec<String> {
     let chars: Vec<char> = src.chars().collect();
+    let at = |i: usize| chars.get(i).copied();
+    let collect = |start: usize, end: usize| -> String { chars.get(start..end).unwrap_or_default().iter().collect() };
     let mut tokens = Vec::new();
     let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
+    while let Some(c) = at(i) {
         if c.is_whitespace() {
             i += 1;
-        } else if c == '/' && chars.get(i + 1) == Some(&'/') {
-            while i < chars.len() && chars[i] != '\n' {
+        } else if c == '/' && at(i + 1) == Some('/') {
+            while at(i).is_some_and(|x| x != '\n') {
                 i += 1;
             }
-        } else if c == '/' && chars.get(i + 1) == Some(&'*') {
+        } else if c == '/' && at(i + 1) == Some('*') {
             i += 2;
-            while i + 1 < chars.len() && !(chars[i] == '*' && chars[i + 1] == '/') {
+            while let (Some(a), Some(b)) = (at(i), at(i + 1)) {
+                if a == '*' && b == '/' {
+                    break;
+                }
                 i += 1;
             }
             i += 2;
         } else if c == '"' || c == '\'' {
             let start = i;
             i += 1;
-            while i < chars.len() && chars[i] != c {
-                if chars[i] == '\\' {
+            while let Some(x) = at(i)
+                && x != c
+            {
+                if x == '\\' {
                     i += 1;
                 }
                 i += 1;
             }
             i += 1;
-            tokens.push(chars[start..i.min(chars.len())].iter().collect());
+            tokens.push(collect(start, i.min(chars.len())));
         } else if c.is_alphanumeric() || c == '_' || c == '.' {
             let start = i;
-            while i < chars.len() && (chars[i].is_alphanumeric() || matches!(chars[i], '_' | '.' | '-' | '+')) {
-                if matches!(chars[i], '-' | '+') && i > start && !matches!(chars[i - 1], 'e' | 'E') {
+            while let Some(x) = at(i)
+                && (x.is_alphanumeric() || matches!(x, '_' | '.' | '-' | '+'))
+            {
+                if matches!(x, '-' | '+') && i > start && !matches!(at(i - 1), Some('e' | 'E')) {
                     break;
                 }
                 i += 1;
             }
-            tokens.push(chars[start..i].iter().collect());
+            tokens.push(collect(start, i));
         } else {
             tokens.push(c.to_string());
             i += 1;

@@ -72,8 +72,20 @@ fn read_varint(buf: &[u8], pos: usize) -> Option<(f64, usize)> {
 }
 
 /// ECMAScript `ToUint32` of a non-negative integral double.
+#[allow(clippy::as_conversions)] // f64 -> u32 has no From impl; the modulo keeps it in range
 fn to_uint32(value: f64) -> u32 {
     (value % 4_294_967_296.0) as u32
+}
+
+#[allow(clippy::as_conversions)] // usize -> f64 has no From impl
+fn usize_to_f64(n: usize) -> f64 {
+    n as f64
+}
+
+/// A non-negative integral double already bounded by a buffer length.
+#[allow(clippy::as_conversions)] // f64 -> usize has no From impl
+fn bounded_f64_to_usize(value: f64) -> usize {
+    value as usize
 }
 
 fn is_printable_code(c: u32) -> bool {
@@ -85,8 +97,8 @@ fn printable_ratio(s: &str) -> f64 {
     if length == 0 {
         return 1.0;
     }
-    let printable = s.chars().filter(|c| is_printable_code(*c as u32)).count();
-    printable as f64 / length as f64
+    let printable = s.chars().filter(|c| is_printable_code(u32::from(*c))).count();
+    usize_to_f64(printable) / usize_to_f64(length)
 }
 
 /// Only base64 alphabet characters (and `=`), length a positive multiple of 4.
@@ -144,12 +156,15 @@ fn walk(buf: &[u8], prefix: &str, depth: usize) -> Result<WalkResult, String> {
                     break;
                 };
                 pos += n;
-                if len > (buf.len() - pos) as f64 {
+                if len > usize_to_f64(buf.len() - pos) {
                     complete = false;
                     break;
                 }
-                let len = len as usize;
-                let data = &buf[pos..pos + len];
+                let len = bounded_f64_to_usize(len);
+                let Some(data) = buf.get(pos..pos + len) else {
+                    complete = false;
+                    break;
+                };
                 pos += len;
                 // The original appended with `nodes.push(...inner)`, which V8
                 // rejects for a huge `inner`: the task is then skipped. Real task

@@ -30,8 +30,7 @@ pub fn compact_nodes(nodes: Vec<WalkNode>) -> Vec<WalkNode> {
             continue;
         }
         let key = (node.field_path.clone(), node.value.clone());
-        if let Some(&i) = seen.get(&key) {
-            let existing = &mut survivors[i];
+        if let Some(existing) = seen.get(&key).and_then(|&i| survivors.get_mut(i)) {
             existing.repeat = Some(existing.repeat.unwrap_or(1) + 1);
             continue;
         }

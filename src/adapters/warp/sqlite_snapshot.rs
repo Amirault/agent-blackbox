@@ -52,7 +52,7 @@ fn make_temp_dir(prefix: &str) -> Result<String, ReadError> {
         let dir = base.join(format!("{prefix}{}", random_suffix()));
         match builder.create(&dir) {
             Ok(()) => return Ok(dir.to_string_lossy().into_owned()),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => {
                 return Err(ReadError::Other(format!("could not create a snapshot directory: {e}")));
             }
@@ -82,7 +82,11 @@ fn random_suffix() -> String {
             chunk.copy_from_slice(&hasher.finish().to_le_bytes());
         }
     }
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    bytes.iter().fold(String::with_capacity(32), |mut hex, b| {
+        use std::fmt::Write as _;
+        let _ = write!(hex, "{b:02x}");
+        hex
+    })
 }
 
 impl ConversationSource for WarpSqliteAdapter {
@@ -128,20 +132,24 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
 
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
     #[test]
-    fn snapshot_temp_dir_is_private_to_the_owner() {
-        let dir = make_temp_dir("warp-snap-test-").expect("temp dir");
-        let mode = fs::metadata(&dir).expect("metadata").permissions().mode() & 0o777;
-        fs::remove_dir_all(&dir).expect("cleanup");
+    fn snapshot_temp_dir_is_private_to_the_owner() -> TestResult {
+        let dir = make_temp_dir("warp-snap-test-")?;
+        let mode = fs::metadata(&dir)?.permissions().mode() & 0o777;
+        fs::remove_dir_all(&dir)?;
         assert_eq!(mode, 0o700, "snapshot dir mode is {mode:o}");
+        Ok(())
     }
 
     #[test]
-    fn snapshot_temp_dirs_get_distinct_names() {
-        let first = make_temp_dir("warp-snap-test-").expect("temp dir");
-        let second = make_temp_dir("warp-snap-test-").expect("temp dir");
-        fs::remove_dir_all(&first).expect("cleanup");
-        fs::remove_dir_all(&second).expect("cleanup");
+    fn snapshot_temp_dirs_get_distinct_names() -> TestResult {
+        let first = make_temp_dir("warp-snap-test-")?;
+        let second = make_temp_dir("warp-snap-test-")?;
+        fs::remove_dir_all(&first)?;
+        fs::remove_dir_all(&second)?;
         assert_ne!(first, second);
+        Ok(())
     }
 }

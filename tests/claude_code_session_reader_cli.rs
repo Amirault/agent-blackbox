@@ -1,4 +1,16 @@
 //! Port of the CLI case of `claudeCodeSessionReader.test.ts`.
+//!
+//! Test code may assert, as the strict Rust standard allows for tests.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::indexing_slicing,
+    clippy::string_slice
+)]
+
+use std::fmt::Write as _;
 
 use agent_blackbox::{adapters, domain, js};
 mod common;
@@ -36,9 +48,13 @@ fn records(session_id: &str, count: usize) -> Vec<Object> {
 fn write_jsonl(file_path: &str, entries: &[Object], mtime: &str) {
     let path = std::path::Path::new(file_path);
     std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-    let body: String = entries.iter().map(|e| format!("{}\n", e.to_json())).collect();
+    let body: String = entries.iter().fold(String::new(), |mut body, e| {
+        let _ = writeln!(body, "{}", e.to_json());
+        body
+    });
     std::fs::write(path, body).expect("write transcript");
     let ms = js::date::parse(mtime);
+    #[allow(clippy::as_conversions)] // f64 -> u64 has no From impl
     let at = std::time::UNIX_EPOCH + std::time::Duration::from_millis(ms as u64);
     std::fs::File::options()
         .write(true)

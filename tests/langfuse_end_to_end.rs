@@ -1,5 +1,15 @@
 //! Port of `langfuseEndToEnd.test.ts`: CLI -> client -> loopback v2 endpoint -> sink,
 //! and the default store `capture.sh` picks for `--source langfuse`.
+//!
+//! Test code may assert, as the strict Rust standard allows for tests.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::indexing_slicing,
+    clippy::string_slice
+)]
 
 use agent_blackbox::{adapters, domain, js};
 mod common;
@@ -118,7 +128,9 @@ fn export_with_keys_only_in_the_langfuse_env_file_reads_langfuse_with_them() {
 /// Example 17: session `hermes-0421`, one trace of 2,350 observations (root + 2,349 answers).
 fn large_session() -> Vec<String> {
     let start = date::parse("2026-10-18T09:00:00.000Z");
-    let at = |i: usize| date::to_iso_string(start + i as f64 * 1000.0).expect("date");
+    let at = |i: usize| {
+        date::to_iso_string(start + f64::from(u32::try_from(i).expect("small index")) * 1000.0).expect("date")
+    };
     let mut all = vec![trace_root(
         "answer 0",
         &[
@@ -340,7 +352,7 @@ fn assert_default_store(capture_args: &[&str], expected_store: &str) {
 
     // Then
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let args: Vec<&str> = stdout.trim().split('\n').collect();
+    let args: Vec<&str> = stdout.lines().collect();
     let expected = path::join(&[&project, expected_store]);
     assert_eq!(args[args.len().saturating_sub(2)..], ["--out", expected.as_str()]);
 }

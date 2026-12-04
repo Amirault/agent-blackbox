@@ -12,7 +12,8 @@ fn to_base64(data: &[u8]) -> String {
         let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
         for i in 0..4 {
             if i <= chunk.len() {
-                out.push(ALPHABET[((n >> (18 - 6 * i)) & 0x3f) as usize] as char);
+                let sextet = usize::try_from((n >> (18 - 6 * i)) & 0x3f).expect("six bits fit usize");
+                out.push(char::from(ALPHABET[sextet]));
             } else {
                 out.push('=');
             }

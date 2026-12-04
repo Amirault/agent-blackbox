@@ -184,7 +184,7 @@ fn given_example3_when_extract_sessions_reruns_unchanged_then_first_writes_root_
     );
 
     assert_eq!(second.enumerated, 2);
-    assert!(second.written.is_empty());
+    assert_eq!(second.written.len(), 0, "{:?}", second.written);
     assert_eq!(second.unchanged, vec![ROOT_ID.to_string(), BRANCH_ID.to_string()]);
     assert_eq!(std::fs::read_to_string(&root_file).expect("root file"), root_bytes);
 }

@@ -1,4 +1,14 @@
 //! Port of `sessionsEndToEnd.test.ts`: the real CLI exporting Warp sessions.
+//!
+//! Test code may assert, as the strict Rust standard allows for tests.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::indexing_slicing,
+    clippy::string_slice
+)]
 
 use agent_blackbox::{adapters, domain, js};
 mod common;

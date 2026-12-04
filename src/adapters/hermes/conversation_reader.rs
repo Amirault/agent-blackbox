@@ -263,6 +263,7 @@ fn read_latest_message_stamps(db: &ReadableDb) -> Result<HashMap<String, f64>, R
 fn js_number(cell: &Cell) -> f64 {
     match cell {
         Cell::Null => 0.0,
+        #[allow(clippy::as_conversions)] // i64 -> f64 has no From impl
         Cell::Integer(i) => *i as f64,
         Cell::Real(f) => *f,
         Cell::Text(s) => {
@@ -360,7 +361,7 @@ fn gather_group(
     let mut drafts = Vec::new();
     for message in &messages {
         for mut draft in drafts_from_message(message, &bound, by_id)? {
-            draft.conversation_id = group.info.conversation_id.clone();
+            draft.conversation_id.clone_from(&group.info.conversation_id);
             drafts.push(draft);
         }
     }

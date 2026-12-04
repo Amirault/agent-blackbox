@@ -95,5 +95,9 @@ fn atomic_write_leaves_no_temp_file_in_the_output_directory() {
         .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
         .collect();
     assert_eq!(files, vec!["c1.jsonl".to_string()]);
-    assert!(files.iter().all(|f| !f.ends_with(".tmp")));
+    assert!(files.iter().all(|f| {
+        !std::path::Path::new(f)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("tmp"))
+    }));
 }

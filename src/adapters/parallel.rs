@@ -7,26 +7,36 @@ pub fn parallel_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -
 }
 
 /// Map `f` over `items` on at most `workers` threads, keeping the input order.
+///
+/// Each worker claims the next index and keeps its `(index, result)` pairs;
+/// the pairs are then merged back into input order. A worker panic is
+/// re-raised on the calling thread, as `std::thread::scope` would.
 pub fn parallel_map_with<T: Sync, R: Send>(workers: usize, items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let workers = workers.max(1).min(items.len().max(1));
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let results: Vec<std::sync::Mutex<Option<R>>> = items.iter().map(|_| std::sync::Mutex::new(None)).collect();
-    std::thread::scope(|scope| {
-        for _ in 0..workers {
-            scope.spawn(|| {
-                loop {
-                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    if i >= items.len() {
-                        break;
+    let mut indexed: Vec<(usize, R)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut local = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(item) = items.get(i) else { break };
+                        local.push((i, f(item)));
                     }
-                    let value = f(&items[i]);
-                    *results[i].lock().expect("result slot") = Some(value);
-                }
-            });
+                    local
+                })
+            })
+            .collect();
+        let mut all = Vec::with_capacity(items.len());
+        for handle in handles {
+            match handle.join() {
+                Ok(local) => all.extend(local),
+                Err(payload) => std::panic::resume_unwind(payload),
+            }
         }
+        all
     });
-    results
-        .into_iter()
-        .map(|slot| slot.into_inner().expect("result slot").expect("computed"))
-        .collect()
+    indexed.sort_unstable_by_key(|(i, _)| *i);
+    indexed.into_iter().map(|(_, value)| value).collect()
 }

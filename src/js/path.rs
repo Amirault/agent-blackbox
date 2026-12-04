@@ -73,7 +73,7 @@ pub fn relative(from: &str, to: &str) -> String {
     let to_parts: Vec<&str> = to.split('/').filter(|p| !p.is_empty()).collect();
     let common = from_parts.iter().zip(&to_parts).take_while(|(a, b)| a == b).count();
     let mut out: Vec<&str> = vec![".."; from_parts.len() - common];
-    out.extend(&to_parts[common..]);
+    out.extend(to_parts.iter().skip(common));
     out.join("/")
 }
 
@@ -84,7 +84,7 @@ pub fn basename(path: &str) -> &str {
         return "";
     }
     match trimmed.rfind('/') {
-        Some(i) => &trimmed[i + 1..],
+        Some(i) => trimmed.get(i + 1..).unwrap_or_default(),
         None => trimmed,
     }
 }
@@ -107,8 +107,8 @@ pub fn dirname(path: &str) -> &str {
     let bytes = path.as_bytes();
     let mut end = None;
     let mut matched_slash = true;
-    for i in (1..bytes.len()).rev() {
-        if bytes[i] == b'/' {
+    for (i, &byte) in bytes.iter().enumerate().skip(1).rev() {
+        if byte == b'/' {
             if !matched_slash {
                 end = Some(i);
                 break;
@@ -126,7 +126,7 @@ pub fn dirname(path: &str) -> &str {
             }
         }
         Some(1) if absolute => "//",
-        Some(e) => &path[..e],
+        Some(e) => path.get(..e).unwrap_or(path),
     }
 }
 

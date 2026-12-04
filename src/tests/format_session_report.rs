@@ -72,7 +72,7 @@ fn written_unchanged_and_untouched_sessions_print_one_wrote_line_per_file_and_a_
             "3 sessions: 2 written, 1 unchanged, 1 untouched",
         ]
     );
-    assert!(report.stderr.is_empty());
+    assert_eq!(report.stderr.len(), 0, "{:?}", report.stderr);
 }
 
 #[test]
@@ -91,7 +91,7 @@ fn every_session_up_to_date_prints_only_the_tally_and_exits_0() {
     // Then
     assert_eq!(report.exit_code, 0);
     assert_eq!(report.stdout, vec!["3 sessions: 0 written, 3 unchanged, 0 untouched"]);
-    assert!(report.stderr.is_empty());
+    assert_eq!(report.stderr.len(), 0, "{:?}", report.stderr);
 }
 
 #[test]
@@ -113,7 +113,7 @@ fn zero_enumerated_sessions_after_since_filter_exits_1_and_names_the_reason() {
 
     // Then
     assert_eq!(report.exit_code, 1);
-    assert!(report.stdout.is_empty());
+    assert_eq!(report.stdout.len(), 0, "{:?}", report.stdout);
     assert_eq!(
         report.stderr[0],
         "no sessions enumerated (--since 2100-01-01 too recent) — nothing written."
@@ -235,7 +235,7 @@ fn grep_run_without_any_match_exits_1() {
 
     // Then
     assert_eq!(report.exit_code, 1);
-    assert!(report.stdout.is_empty());
+    assert_eq!(report.stdout.len(), 0, "{:?}", report.stdout);
     assert_eq!(
         report.stderr[0],
         "no session matches --grep \"nowhere\" (3 enumerated) — nothing written."

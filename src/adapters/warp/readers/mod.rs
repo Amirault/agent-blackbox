@@ -21,6 +21,7 @@ pub struct ReaderResult {
 pub fn cell_to_value(cell: &Cell) -> Value {
     match cell {
         Cell::Null => Value::Null,
+        #[allow(clippy::as_conversions)] // i64 -> f64 has no From impl
         Cell::Integer(i) => Value::Number(*i as f64),
         Cell::Real(f) => Value::Number(*f),
         Cell::Text(s) => Value::String(s.clone()),
@@ -44,6 +45,6 @@ pub fn cell_display(cell: &Cell) -> String {
 /// `?` placeholders and bound values for an `IN (...)` list.
 pub fn in_list(ids: &[String]) -> (String, Vec<&dyn ToSql>) {
     let placeholders = vec!["?"; ids.len()].join(",");
-    let params = ids.iter().map(|id| id as &dyn ToSql).collect();
+    let params = ids.iter().map(|id| -> &dyn ToSql { id }).collect();
     (placeholders, params)
 }

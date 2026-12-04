@@ -599,7 +599,7 @@ fn extract_sessions_rerun_reports_the_exported_session_unchanged_without_fetchin
     assert_eq!(header.get_str("conversation_id"), Some("hermes-0419"));
     assert_eq!(header.get_str("source"), Some("langfuse"));
     assert_eq!(header.get_str("last_modified"), Some("2026-10-17T14:02:11.000Z"));
-    assert!(second.written.is_empty());
+    assert_eq!(second.written.len(), 0, "{:?}", second.written);
     assert_eq!(second.unchanged, vec!["hermes-0419"]);
     let fetched: Vec<RecordedQuery> = queries
         .lock()

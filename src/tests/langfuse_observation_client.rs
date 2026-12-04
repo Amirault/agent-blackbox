@@ -339,14 +339,14 @@ fn listing_a_trace_queries_the_trace_id_filter_with_content_fields_without_cutof
     );
 }
 
-fn assert_activity_query(query: ObservationQuery, filter: &[(&str, &str)]) {
+fn assert_activity_query(query: &ObservationQuery, filter: &[(&str, &str)]) {
     // Given
     let home = TempDir::new("lf-client-");
     let server = start_fake_langfuse(FakeServerOptions::default());
 
     // When
     client_for(&server.url, &home)
-        .list_activity(&query)
+        .list_activity(query)
         .expect("list activity");
 
     // Then
@@ -361,7 +361,7 @@ fn assert_activity_query(query: ObservationQuery, filter: &[(&str, &str)]) {
 #[test]
 fn activity_query_from_start_time_uses_the_time_field_groups_only() {
     assert_activity_query(
-        ObservationQuery {
+        &ObservationQuery {
             from_start_time: Some("2026-10-01T00:00:00.000Z".to_string()),
             ..Default::default()
         },
@@ -372,7 +372,7 @@ fn activity_query_from_start_time_uses_the_time_field_groups_only() {
 #[test]
 fn activity_query_session_id_uses_the_time_field_groups_only() {
     assert_activity_query(
-        ObservationQuery {
+        &ObservationQuery {
             session_id: Some("hermes-0419".to_string()),
             ..Default::default()
         },
@@ -382,7 +382,7 @@ fn activity_query_session_id_uses_the_time_field_groups_only() {
 
 #[test]
 fn activity_query_without_filter_uses_the_time_field_groups_only() {
-    assert_activity_query(ObservationQuery::default(), &[]);
+    assert_activity_query(&ObservationQuery::default(), &[]);
 }
 
 #[test]
@@ -463,5 +463,5 @@ fn no_credentials_fail_as_a_configuration_error_before_any_request() {
         listing,
         Err(ReadError::SourceConfiguration(MISSING_CREDENTIALS.to_string()))
     );
-    assert!(server.requests().is_empty());
+    assert_eq!(server.requests().len(), 0, "{:?}", server.requests());
 }
