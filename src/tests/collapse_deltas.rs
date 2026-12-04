@@ -11,7 +11,7 @@ use crate::adapters::warp::protobuf_walk::walk_protobuf;
 use crate::adapters::warp::schema_overlay::{NamedNode, apply_schema_names};
 use crate::js::{Object, Value};
 
-/// One Message.tool_call (field 4) delta: tool_call_id + an optional extra leaf.
+/// One `Message.tool_call` (field 4) delta: `tool_call_id` + an optional extra leaf.
 fn tool_call_delta(tool_call_id: &str, extra: Option<Vec<u8>>) -> Vec<u8> {
     let mut tool_call = encode_string(1, tool_call_id);
     if let Some(extra) = extra {
@@ -20,7 +20,7 @@ fn tool_call_delta(tool_call_id: &str, extra: Option<Vec<u8>>) -> Vec<u8> {
     encode_message(5, &encode_message(4, &tool_call))
 }
 
-/// One Message.tool_call_result (field 5) delta: tool_call_id + an optional extra leaf.
+/// One `Message.tool_call_result` (field 5) delta: `tool_call_id` + an optional extra leaf.
 fn tool_call_result_delta(tool_call_id: &str, extra: Option<Vec<u8>>) -> Vec<u8> {
     let mut tool_call_result = encode_string(1, tool_call_id);
     if let Some(extra) = extra {
@@ -29,23 +29,23 @@ fn tool_call_result_delta(tool_call_id: &str, extra: Option<Vec<u8>>) -> Vec<u8>
     encode_message(5, &encode_message(5, &tool_call_result))
 }
 
-/// RunShellCommand.command (ToolCall field 2 -> RunShellCommand field 1).
+/// RunShellCommand.command (`ToolCall` field 2 -> `RunShellCommand` field 1).
 fn run_shell_command_command(command: &str) -> Vec<u8> {
     encode_message(2, &encode_string(1, command))
 }
 
-/// RunShellCommandResult.output (ToolCallResult field 2 -> RunShellCommandResult field 1).
+/// RunShellCommandResult.output (`ToolCallResult` field 2 -> `RunShellCommandResult` field 1).
 fn run_shell_command_result_output(output: &str) -> Vec<u8> {
     encode_message(2, &encode_string(1, output))
 }
 
-/// RunShellCommandResult.command echo (ToolCallResult field 2 -> RunShellCommandResult field 3).
+/// RunShellCommandResult.command echo (`ToolCallResult` field 2 -> `RunShellCommandResult` field 3).
 fn run_shell_command_result_command(command: &str) -> Vec<u8> {
     encode_message(2, &encode_string(3, command))
 }
 
-/// ToolCallResult.context(11) -> InputContext.updated_skills_context(12) ->
-/// SkillsContext.available_skills(1) -> SkillDescriptor.path(1)|name(2).
+/// ToolCallResult.context(11) -> `InputContext.updated_skills_context(12)` ->
+/// `SkillsContext.available_skills(1)` -> SkillDescriptor.path(1)|name(2).
 fn skill_leaf(field: u32, value: &str) -> Vec<u8> {
     let skill_descriptor = encode_string(field, value);
     let available_skills = encode_message(1, &skill_descriptor);
@@ -53,31 +53,31 @@ fn skill_leaf(field: u32, value: &str) -> Vec<u8> {
     encode_message(11, &skills_context)
 }
 
-/// ToolCall.apply_file_diffs(6) -> ApplyFileDiffs.diffs(2, repeated) ->
-/// FileDiff.file_path(1)|search(2)|replace(3).
+/// `ToolCall.apply_file_diffs(6)` -> ApplyFileDiffs.diffs(2, repeated) ->
+/// `FileDiff.file_path(1)|search(2)|replace(3)`.
 fn apply_file_diffs_leaf(field: u32, value: &str) -> Vec<u8> {
     let file_diff = encode_string(field, value);
     let diffs = encode_message(2, &file_diff);
     encode_message(6, &diffs)
 }
 
-/// One Message.agent_output (field 3) delta: text(field 1).
+/// One `Message.agent_output` (field 3) delta: text(field 1).
 fn agent_output_delta(text: &str) -> Vec<u8> {
     encode_message(5, &encode_message(3, &encode_string(1, text)))
 }
 
-/// One Message.agent_reasoning (field 15) delta: reasoning(field 1).
+/// One `Message.agent_reasoning` (field 15) delta: reasoning(field 1).
 fn agent_reasoning_delta(text: &str) -> Vec<u8> {
     encode_message(5, &encode_message(15, &encode_string(1, text)))
 }
 
-/// One Message.user_query (field 2) delta: query(field 1).
+/// One `Message.user_query` (field 2) delta: query(field 1).
 fn user_query_delta(text: &str) -> Vec<u8> {
     encode_message(5, &encode_message(2, &encode_string(1, text)))
 }
 
-/// Message.update_todos(10) -> UpdateTodos.create_todo_list(1) ->
-/// CreateTodoList.initial_todos(1) -> TodoItem.title(2).
+/// `Message.update_todos(10)` -> `UpdateTodos.create_todo_list(1)` ->
+/// `CreateTodoList.initial_todos(1)` -> TodoItem.title(2).
 fn update_todos_delta(title: &str) -> Vec<u8> {
     let todo_item = encode_string(2, title);
     let initial_todos = encode_message(1, &todo_item);
@@ -85,7 +85,7 @@ fn update_todos_delta(title: &str) -> Vec<u8> {
     encode_message(5, &encode_message(10, &create_todo_list))
 }
 
-/// Message.messages_received_from_agents(24) -> MessagesReceivedFromAgents.messages(1)
+/// `Message.messages_received_from_agents(24)` -> MessagesReceivedFromAgents.messages(1)
 /// -> ReceivedMessage.subject(4).
 fn messages_received_from_agents_delta(subject: &str) -> Vec<u8> {
     let received_message = encode_string(4, subject);

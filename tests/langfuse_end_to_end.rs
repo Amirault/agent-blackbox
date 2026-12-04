@@ -227,7 +227,7 @@ fn export_of_2350_observations_follows_the_cursor_and_writes_every_event_once_or
     assert_eq!(
         seq_content,
         (0..2350)
-            .map(|i| ((i + 1) as f64, format!("answer {i}")))
+            .map(|i| (f64::from(i + 1), format!("answer {i}")))
             .collect::<Vec<_>>()
     );
     let requests: Vec<(Option<String>, Option<String>, Option<String>)> = server

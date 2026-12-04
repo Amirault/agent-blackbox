@@ -1,7 +1,7 @@
 //! Noise-reduction pass over walked protobuf nodes.
 //!
 //! Drops non-signal strings (base64 residue the walker could not unfold, pure
-//! UUIDs), dedupes repeated (field_path, value) pairs with a repeat count, and
+//! UUIDs), dedupes repeated (`field_path`, value) pairs with a repeat count, and
 //! truncates long values — preserving first-occurrence order. Dedupe runs
 //! before truncation so duplicate long values collapse on their original form.
 //! Lengths and slices are in UTF-16 code units, as in the original.

@@ -15,7 +15,7 @@ use crate::domain::models::{EventDraft, EventKind, Role, SkippedRow};
 use crate::domain::source_errors::ReadError;
 use crate::js::{Object, Value};
 
-/// Read agent_tasks for the given conversations: walk → compact → schema
+/// Read `agent_tasks` for the given conversations: walk → compact → schema
 /// names → collapse streaming deltas → dedupe repeated envelopes. A walk that
 /// hit malformed bytes marks its events `confidence: "heuristic"`.
 pub fn read_tasks(db: &ReadableDb, conversation_ids: &[String]) -> Result<ReaderResult, ReadError> {

@@ -1,5 +1,5 @@
 //! Adapters: one session reader per source, the JSONL session store, and the
-//! helpers several sources share (read-only SQLite, compaction, parallel map).
+//! helpers several sources share (read-only `SQLite`, compaction, parallel map).
 
 pub mod claude_code;
 pub mod compact;

@@ -1,8 +1,8 @@
-//! SessionReader backed by Warp's local SQLite DB.
+//! `SessionReader` backed by Warp's local `SQLite` DB.
 //!
 //! Enumerates conversations from the durable tables and reads every event of
-//! the changed ones (queries, blocks, agent_tasks), all inside the read-only
-//! snapshot the ConversationSource provides.
+//! the changed ones (queries, blocks, `agent_tasks`), all inside the read-only
+//! snapshot the `ConversationSource` provides.
 
 use crate::adapters::sqlite_readable_db::ReadableDb;
 use crate::adapters::warp::readers::block_reader::read_blocks;

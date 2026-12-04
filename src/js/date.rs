@@ -4,7 +4,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const MS_PER_DAY: f64 = 86_400_000.0;
-/// ECMAScript TimeClip bound.
+/// ECMAScript `TimeClip` bound.
 const MAX_TIME: f64 = 8.64e15;
 
 /// `Date.now()`.
@@ -37,7 +37,7 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
-/// ECMAScript TimeClip: the time value `new Date(ms)` holds (NaN when out of range).
+/// ECMAScript `TimeClip`: the time value `new Date(ms)` holds (NaN when out of range).
 pub fn time_clip(ms: f64) -> f64 {
     if !ms.is_finite() || ms.abs() > MAX_TIME {
         return f64::NAN;

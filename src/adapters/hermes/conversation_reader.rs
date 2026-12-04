@@ -1,4 +1,4 @@
-//! Hermes' canonical `<HERMES_HOME>/state.db` SQLite store.
+//! Hermes' canonical `<HERMES_HOME>/state.db` `SQLite` store.
 //!
 //! One file per lineage root: compression continuations and delegate subagents
 //! join their root through `parent_session_id`. Every read runs inside one

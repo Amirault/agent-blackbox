@@ -1,4 +1,4 @@
-//! Read-only SQLite access shared by the Warp and Hermes readers.
+//! Read-only `SQLite` access shared by the Warp and Hermes readers.
 
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags, ToSql};
@@ -6,7 +6,7 @@ use rusqlite::{Connection, OpenFlags, ToSql};
 use crate::domain::source_errors::ReadError;
 use crate::js::number::number_to_string;
 
-/// One SQLite value, as the original driver handed it to JavaScript.
+/// One `SQLite` value, as the original driver handed it to JavaScript.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Cell {
     Null,
@@ -85,7 +85,7 @@ impl Row {
     }
 }
 
-/// The message better-sqlite3 surfaced for a SQLite error.
+/// The message better-sqlite3 surfaced for a `SQLite` error.
 impl From<rusqlite::Error> for ReadError {
     fn from(error: rusqlite::Error) -> Self {
         ReadError::Other(sqlite_message(&error))
@@ -104,7 +104,7 @@ pub fn sqlite_message(error: &rusqlite::Error) -> String {
 /// which read page by page cost one system call each.
 const MMAP_BYTES: i64 = 1 << 30;
 
-/// Minimal read-only query interface over a SQLite connection.
+/// Minimal read-only query interface over a `SQLite` connection.
 pub struct ReadableDb {
     conn: Connection,
 }
@@ -136,7 +136,7 @@ impl ReadableDb {
     pub fn all(&self, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<Row>, ReadError> {
         let mut statement = self.conn.prepare_cached(sql)?;
         let names: std::sync::Arc<Vec<String>> =
-            std::sync::Arc::new(statement.column_names().iter().map(|n| n.to_string()).collect());
+            std::sync::Arc::new(statement.column_names().iter().map(|n| (*n).to_string()).collect());
         let width = names.len();
         let mut rows = statement.query(params)?;
         let mut out = Vec::new();

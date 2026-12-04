@@ -1,6 +1,6 @@
 //! Sessions of headless Warp `oz agent run` runs.
 //!
-//! A headless run writes only shell rows to Warp's local SQLite, so its
+//! A headless run writes only shell rows to Warp's local `SQLite`, so its
 //! conversation is read from Warp's server instead (see
 //! [`oz_run_store`](crate::adapters::oz::run_store)). One conversation is one run's
 //! conversation.

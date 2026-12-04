@@ -2,7 +2,7 @@
 //!
 //! `agent_tasks.task` is a protobuf BLOB. Readable strings (task title, tool
 //! calls, commands, outputs, file paths) are recovered by walking the wire
-//! format: each field is a (field_number, wire_type) tag + value.
+//! format: each field is a (`field_number`, `wire_type`) tag + value.
 //!
 //! Length-delimited fields (wire type 2) are ambiguous (string | bytes |
 //! nested message). Disambiguation, mirroring `protoc --decode_raw`:
@@ -25,7 +25,7 @@ pub struct WalkNode {
     /// Dotted field-number path from the root to this string (e.g. "2.1").
     pub field_path: String,
     pub value: String,
-    /// Times this (field_path, value) occurred (set by compaction when > 1).
+    /// Times this (`field_path`, value) occurred (set by compaction when > 1).
     pub repeat: Option<u32>,
     /// True when `value` was truncated (set by compaction).
     pub truncated: bool,
@@ -71,7 +71,7 @@ fn read_varint(buf: &[u8], pos: usize) -> Option<(f64, usize)> {
     None
 }
 
-/// ECMAScript ToUint32 of a non-negative integral double.
+/// ECMAScript `ToUint32` of a non-negative integral double.
 fn to_uint32(value: f64) -> u32 {
     (value % 4_294_967_296.0) as u32
 }

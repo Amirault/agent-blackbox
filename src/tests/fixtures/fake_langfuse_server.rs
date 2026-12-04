@@ -148,43 +148,42 @@ pub fn start_fake_langfuse(options: FakeServerOptions) -> FakeLangfuseServer {
             let status = options
                 .fail_with
                 .or(if count > options.max_requests { Some(418) } else { None });
-            let (status, body) = match status {
-                Some(status) => (status, "{\"message\":\"Invalid credentials\"}".to_string()),
-                None => {
-                    let matching: Vec<&String> = options
-                        .observations
-                        .iter()
-                        .filter(|o| {
-                            request
-                                .param("traceId")
-                                .is_none_or(|t| field(o, "traceId").as_deref() == Some(t))
-                                && request
-                                    .param("sessionId")
-                                    .is_none_or(|s| field(o, "sessionId").as_deref() == Some(s))
-                                && request
-                                    .param("fromStartTime")
-                                    .is_none_or(|f| field(o, "startTime").is_some_and(|st| st.as_str() >= f))
-                        })
-                        .collect();
-                    let offset: usize = request
-                        .param("cursor")
-                        .and_then(|c| c.strip_prefix("page-"))
-                        .and_then(|n| n.parse().ok())
-                        .unwrap_or(0);
-                    let next = offset + options.page_size;
-                    let page: Vec<&str> = matching
-                        .iter()
-                        .skip(offset)
-                        .take(options.page_size)
-                        .map(|s| s.as_str())
-                        .collect();
-                    let meta = if next < matching.len() {
-                        format!("{{\"cursor\":\"page-{next}\"}}")
-                    } else {
-                        options.last_page_meta.clone()
-                    };
-                    (200, format!("{{\"data\":[{}],\"meta\":{meta}}}", page.join(",")))
-                }
+            let (status, body) = if let Some(status) = status {
+                (status, "{\"message\":\"Invalid credentials\"}".to_string())
+            } else {
+                let matching: Vec<&String> = options
+                    .observations
+                    .iter()
+                    .filter(|o| {
+                        request
+                            .param("traceId")
+                            .is_none_or(|t| field(o, "traceId").as_deref() == Some(t))
+                            && request
+                                .param("sessionId")
+                                .is_none_or(|s| field(o, "sessionId").as_deref() == Some(s))
+                            && request
+                                .param("fromStartTime")
+                                .is_none_or(|f| field(o, "startTime").is_some_and(|st| st.as_str() >= f))
+                    })
+                    .collect();
+                let offset: usize = request
+                    .param("cursor")
+                    .and_then(|c| c.strip_prefix("page-"))
+                    .and_then(|n| n.parse().ok())
+                    .unwrap_or(0);
+                let next = offset + options.page_size;
+                let page: Vec<&str> = matching
+                    .iter()
+                    .skip(offset)
+                    .take(options.page_size)
+                    .map(|s| s.as_str())
+                    .collect();
+                let meta = if next < matching.len() {
+                    format!("{{\"cursor\":\"page-{next}\"}}")
+                } else {
+                    options.last_page_meta.clone()
+                };
+                (200, format!("{{\"data\":[{}],\"meta\":{meta}}}", page.join(",")))
             };
             let response = format!(
                 "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",

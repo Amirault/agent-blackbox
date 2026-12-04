@@ -159,7 +159,7 @@ fn sessions_run_twice_writes_files_then_reports_everything_unchanged() {
     }
     let ts: Vec<&str> = events.iter().map(|e| e.get_str("ts").expect("ts")).collect();
     let mut sorted = ts.clone();
-    sorted.sort();
+    sorted.sort_unstable();
     assert_eq!(sorted, ts);
 
     // When — second run, nothing changed

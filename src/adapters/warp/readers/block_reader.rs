@@ -11,7 +11,7 @@ use crate::js::Object;
 
 /// Read command executions for the given conversations, selected by
 /// `ai_metadata.conversation_id` (subagent blocks share the parent
-/// conversation_id). Styled command/output BLOBs are ANSI-stripped.
+/// `conversation_id`). Styled command/output BLOBs are ANSI-stripped.
 pub fn read_blocks(db: &ReadableDb, conversation_ids: &[String]) -> Result<ReaderResult, ReadError> {
     if conversation_ids.is_empty() {
         return Ok(ReaderResult::default());

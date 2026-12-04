@@ -3,8 +3,8 @@
 //! The walker recovers field paths as dotted numbers (e.g. "5.4.2.1"). This
 //! pure pass renames those numbers to the semantic field names of the Warp
 //! schema, and extracts the two oneof variants that drive decision tracing:
-//!   - `message_kind` — the `Message` oneof variant (user_query, tool_call, …)
-//!   - `tool`         — the `ToolCall` oneof variant (run_shell_command, grep, …)
+//!   - `message_kind` — the `Message` oneof variant (`user_query`, `tool_call`, …)
+//!   - `tool`         — the `ToolCall` oneof variant (`run_shell_command`, grep, …)
 //!
 //! Safety: at every path segment the walker's interpretation must agree with
 //! the schema (message fields are descended into, leaf fields terminate the

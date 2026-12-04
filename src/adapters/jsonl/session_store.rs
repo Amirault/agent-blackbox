@@ -11,7 +11,7 @@ use crate::domain::ports::{SessionStore, StoredSessionEntry, StoredSessions};
 use crate::js::string::{js_cmp, js_trim};
 use crate::js::{Object, Value, json, path};
 
-/// Enough bytes for any well-formed session_header line, then some.
+/// Enough bytes for any well-formed `session_header` line, then some.
 const FIRST_LINE_BUDGET: usize = 64 * 1024;
 
 /// Read only a file's first physical line; `None` for an empty file.
