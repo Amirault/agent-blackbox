@@ -4,6 +4,18 @@ All notable changes to agent-blackbox. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] — 2026-12-04
+
+### Changed
+
+- The crate builds under a strict lint set (clippy `all` + `pedantic`, no
+  `unwrap`/`expect`/`panic`, no unchecked indexing or slicing, no unchecked
+  `as` casts): input that used to abort the run now ends in a typed error or
+  is skipped. Exports of real Claude Code and Warp stores are byte-identical
+  to 0.4.0.
+- Claude Code transcripts are matched by extension, ignoring case
+  (`.JSONL` is read too).
+
 ## [0.4.0] — 2026-12-02
 
 ### Added
