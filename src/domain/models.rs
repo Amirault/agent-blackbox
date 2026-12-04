@@ -30,10 +30,10 @@ impl Role {
 
 /// Kind of conversation event.
 /// - query        : a user prompt
-/// - agent_message: assistant text
+/// - `agent_message`: assistant text
 /// - command      : a shell command execution (Warp blocks)
-/// - tool_call    : a tool invocation
-/// - tool_result  : a tool/command output
+/// - `tool_call`    : a tool invocation
+/// - `tool_result`  : a tool/command output
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EventKind {
     Query,

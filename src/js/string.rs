@@ -86,7 +86,7 @@ pub fn utf16_slice(s: &str, start: usize, end: usize) -> String {
     from_utf16_units(&units[start..end])
 }
 
-/// `String.prototype.trim` whitespace: WhiteSpace and LineTerminator.
+/// `String.prototype.trim` whitespace: `WhiteSpace` and `LineTerminator`.
 pub fn is_js_whitespace(c: char) -> bool {
     matches!(
         c,

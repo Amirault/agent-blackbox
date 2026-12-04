@@ -1,4 +1,14 @@
 //! Ported test suite (Given/When/Then), run against the hand-trimmed test schema.
+//!
+//! Test code may assert, as the strict Rust standard allows for tests.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::indexing_slicing,
+    clippy::string_slice
+)]
 
 pub mod fixtures;
 pub mod hermes_fixture;

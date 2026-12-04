@@ -22,7 +22,7 @@ fn meta_of(event: &EventRecord) -> Option<&Object> {
 }
 
 /// Stable content identity used across exports. `seq` is always per-run. Only
-/// Warp agent_tasks timestamps are mutable; stable timestamps remain part of all
+/// Warp `agent_tasks` timestamps are mutable; stable timestamps remain part of all
 /// other event identities so separate same-content queries/commands cannot merge.
 /// Compatibility mode strips newly-added source IDs solely for matching legacy
 /// stored files that predate those IDs.
@@ -71,27 +71,26 @@ fn has_source_surrogate(event: &EventRecord) -> bool {
 
 /// `a < b` for two JSON values, as JavaScript compares them.
 pub fn js_less(a: Option<&Value>, b: Option<&Value>) -> bool {
-    match (a, b) {
-        (Some(Value::String(x)), Some(Value::String(y))) => js_cmp(x, y) == Ordering::Less,
-        _ => {
-            let number = |v: Option<&Value>| -> f64 {
-                match v {
-                    Some(Value::Number(n)) => *n,
-                    Some(Value::String(s)) => {
-                        let t = crate::js::string::js_trim(s);
-                        if t.is_empty() {
-                            0.0
-                        } else {
-                            t.parse().unwrap_or(f64::NAN)
-                        }
+    if let (Some(Value::String(x)), Some(Value::String(y))) = (a, b) {
+        js_cmp(x, y) == Ordering::Less
+    } else {
+        let number = |v: Option<&Value>| -> f64 {
+            match v {
+                Some(Value::Number(n)) => *n,
+                Some(Value::String(s)) => {
+                    let t = crate::js::string::js_trim(s);
+                    if t.is_empty() {
+                        0.0
+                    } else {
+                        t.parse().unwrap_or(f64::NAN)
                     }
-                    Some(Value::Bool(b)) => f64::from(u8::from(*b)),
-                    Some(Value::Null) => 0.0,
-                    _ => f64::NAN,
                 }
-            };
-            number(a) < number(b)
-        }
+                Some(Value::Bool(b)) => f64::from(u8::from(*b)),
+                Some(Value::Null) => 0.0,
+                _ => f64::NAN,
+            }
+        };
+        number(a) < number(b)
     }
 }
 
@@ -178,7 +177,7 @@ fn claim_fresh_index(
 /// Fresh events are primary; stored events only fill gaps the source no longer
 /// returns (full decay) or has evicted (partial ring-buffer eviction).
 /// Overlapping re-read events dedup by stable source identity. Only Warp
-/// agent_tasks ignore their mutable row timestamp, and legacy stored files use a
+/// `agent_tasks` ignore their mutable row timestamp, and legacy stored files use a
 /// compatibility key that omits newly-added source IDs. Fresh content and meta
 /// remain primary; only the earliest observed task timestamp is reconciled from
 /// the stored copy.

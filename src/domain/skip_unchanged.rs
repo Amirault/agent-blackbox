@@ -1,4 +1,4 @@
-//! Skip-unchanged, shared by every SessionReader.
+//! Skip-unchanged, shared by every `SessionReader`.
 
 use super::models::SessionInfo;
 use super::ports::ReadSessionsOptions;

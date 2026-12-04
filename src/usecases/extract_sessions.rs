@@ -27,7 +27,7 @@ pub struct ExtractSessionsOptions {
     pub extracted_at: String,
 }
 
-/// Orchestrate the session export from a SessionReader into a SessionStore:
+/// Orchestrate the session export from a `SessionReader` into a `SessionStore`:
 ///
 /// 1. Scan `<outDir>/sessions/*.jsonl` headers (first line only), guarded.
 /// 2. Read the source once; only changed conversations are gathered.

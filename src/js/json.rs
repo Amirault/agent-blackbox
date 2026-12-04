@@ -417,7 +417,7 @@ fn token_of(b: Option<u8>) -> Token {
     }
 }
 
-impl<'a> Parser<'a> {
+impl Parser<'_> {
     fn peek(&self) -> Option<u8> {
         self.bytes.get(self.pos).copied()
     }
@@ -428,7 +428,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Build V8's SyntaxError message for an unexpected token at `self.pos`.
+    /// Build V8's `SyntaxError` message for an unexpected token at `self.pos`.
     fn error_at(&self, message: Option<Message>, token: Token) -> String {
         let prefix = &self.src[..self.pos];
         let units_before = utf16_units(prefix);
@@ -469,7 +469,7 @@ impl<'a> Parser<'a> {
             Token::Other => {
                 let all = utf16_units(self.src);
                 let length = all.len();
-                let unexpected = super::string::from_utf16_units(&all[position..position + 1]);
+                let unexpected = super::string::from_utf16_units(&all[position..=position]);
                 let special = ["undefined", "NaN", "Infinity", "[object Object]"];
                 if special.contains(&self.src) {
                     return format!("\"{}\" is not valid JSON", self.src);

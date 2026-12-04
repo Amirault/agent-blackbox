@@ -1,4 +1,4 @@
-//! Warp: the local SQLite DB, its protobuf task blobs and their compaction.
+//! Warp: the local `SQLite` DB, its protobuf task blobs and their compaction.
 
 pub mod ansi;
 pub mod collapse_deltas;

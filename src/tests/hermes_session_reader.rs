@@ -68,7 +68,7 @@ fn read_keys(read: &SessionsRead) -> Vec<&str> {
 }
 
 fn pairs(cid: &str, contents: &[&str]) -> Vec<(String, String)> {
-    contents.iter().map(|c| (cid.to_string(), c.to_string())).collect()
+    contents.iter().map(|c| (cid.to_string(), (*c).to_string())).collect()
 }
 
 #[test]

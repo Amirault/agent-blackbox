@@ -5,7 +5,7 @@ use crate::adapters::warp::protobuf_walk::walk_protobuf;
 use crate::adapters::warp::schema_overlay::apply_schema_names;
 
 /// Builds a Task blob: messages(field 5) -> ToolCall(field 4) -> RunShellCommand(field 2) -> command(field 1).
-/// Walker yields nodes "5.4.1" (tool_call_id) and "5.4.2.1" (command).
+/// Walker yields nodes "5.4.1" (`tool_call_id`) and "5.4.2.1" (command).
 fn task_with_run_shell_command() -> Vec<u8> {
     let run_shell_command = encode_string(1, "ls -la");
     let tool_call = [encode_string(1, "tc-1"), encode_message(2, &run_shell_command)].concat();

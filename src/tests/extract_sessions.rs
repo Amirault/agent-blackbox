@@ -174,7 +174,7 @@ fn sorted(mut values: Vec<String>) -> Vec<String> {
 }
 
 fn owned(values: &[&str]) -> Vec<String> {
-    values.iter().map(|v| v.to_string()).collect()
+    values.iter().map(|v| (*v).to_string()).collect()
 }
 
 fn strs<'a>(events: &'a [Object], key: &str) -> Vec<&'a str> {
@@ -236,7 +236,7 @@ fn fresh_out_dir_writes_one_chronological_file_per_conversation() {
     assert_eq!(strs(&c1.events, "kind"), vec!["query", "command", "agent_message"]);
     let ts = strs(&c1.events, "ts");
     let mut sorted_ts = ts.clone();
-    sorted_ts.sort();
+    sorted_ts.sort_unstable();
     assert_eq!(sorted_ts, ts);
     let expected_seq: Vec<f64> = (1..=c1.events.len()).map(|i| i as f64).collect();
     assert_eq!(seqs(&c1.events), expected_seq);

@@ -141,27 +141,24 @@ impl<C: LangfuseObservationLister + Sync> SessionReader for LangfuseConversation
                 ..Default::default()
             },
         };
-        let mut groups = match &options.conversation {
-            Some(conversation) => {
-                let activity = self.activity_of_one(conversation)?;
-                let mut groups = group_by_conversation(&activity)?;
-                groups.retain(|g| {
-                    &g.info.conversation_id == conversation
-                        && g.info
-                            .last_modified
-                            .as_ref()
-                            .is_none_or(|s| options.admits_activity(date::parse(s)))
-                });
-                groups
+        let mut groups = if let Some(conversation) = &options.conversation {
+            let activity = self.activity_of_one(conversation)?;
+            let mut groups = group_by_conversation(&activity)?;
+            groups.retain(|g| {
+                &g.info.conversation_id == conversation
+                    && g.info
+                        .last_modified
+                        .as_ref()
+                        .is_none_or(|s| options.admits_activity(date::parse(s)))
+            });
+            groups
+        } else {
+            let mut activity = self.client.list_activity(&query)?;
+            if cutoff.is_some() {
+                let roots = self.session_roots_of_cut_traces(&activity)?;
+                activity.extend(roots);
             }
-            None => {
-                let mut activity = self.client.list_activity(&query)?;
-                if cutoff.is_some() {
-                    let roots = self.session_roots_of_cut_traces(&activity)?;
-                    activity.extend(roots);
-                }
-                group_by_conversation(&activity)?
-            }
+            group_by_conversation(&activity)?
         };
         groups.retain(|g| {
             g.info

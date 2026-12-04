@@ -1,4 +1,4 @@
-//! A ConversationSource that runs directly against an already-open fixture DB
+//! A `ConversationSource` that runs directly against an already-open fixture DB
 //! (no VACUUM INTO copy).
 
 use crate::adapters::sqlite_readable_db::ReadableDb;

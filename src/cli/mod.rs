@@ -172,20 +172,19 @@ pub fn parse_args(argv: &[String]) -> Result<CliArgs, String> {
                 }
                 set_boolean(&mut args, name);
             } else if STRING_OPTIONS.contains(&name) {
-                let value = match inline_value {
-                    Some(v) => v,
-                    None => {
-                        let Some(next) = argv.get(i + 1) else {
-                            return Err(format!("Option '--{name} <value>' argument missing"));
-                        };
-                        if next.len() > 1 && next.starts_with('-') {
-                            return Err(format!(
-                                "Option '--{name}' argument is ambiguous.\nDid you forget to specify the option argument for '--{name}'?\nTo specify an option argument starting with a dash use '--{name}=-XYZ'."
-                            ));
-                        }
-                        i += 1;
-                        next.clone()
+                let value = if let Some(v) = inline_value {
+                    v
+                } else {
+                    let Some(next) = argv.get(i + 1) else {
+                        return Err(format!("Option '--{name} <value>' argument missing"));
+                    };
+                    if next.len() > 1 && next.starts_with('-') {
+                        return Err(format!(
+                            "Option '--{name}' argument is ambiguous.\nDid you forget to specify the option argument for '--{name}'?\nTo specify an option argument starting with a dash use '--{name}=-XYZ'."
+                        ));
                     }
+                    i += 1;
+                    next.clone()
                 };
                 set_string(&mut args, name, value);
             } else if let Some(replacement) = removed_option_hint(name) {
@@ -355,16 +354,15 @@ fn export_sessions(args: &CliArgs, source: Source, grep_kinds: Vec<String>) -> O
 /// `AGENT_BLACKBOX_WARP_PROTOS`, else the pinned protos (cached, or fetched).
 fn install_warp_schema() -> Result<(), String> {
     let local = std::env::var_os(LOCAL_PROTOS_ENV).filter(|dir| !dir.is_empty());
-    let table = match &local {
-        Some(dir) => load_table(&ProtoOrigin::Local(std::path::Path::new(dir)))?,
-        None => {
-            let cache_dir = default_cache_dir().ok_or("no home directory for the cache")?;
-            load_table(&ProtoOrigin::Pinned {
-                cache_dir: &cache_dir,
-                fetcher: &HttpFetcher,
-                pins: &PINNED,
-            })?
-        }
+    let table = if let Some(dir) = &local {
+        load_table(&ProtoOrigin::Local(std::path::Path::new(dir)))?
+    } else {
+        let cache_dir = default_cache_dir().ok_or("no home directory for the cache")?;
+        load_table(&ProtoOrigin::Pinned {
+            cache_dir: &cache_dir,
+            fetcher: &HttpFetcher,
+            pins: &PINNED,
+        })?
     };
     proto_schema::install(&table);
     Ok(())

@@ -123,8 +123,7 @@ pub fn seed_query(db: &Connection, seed: QuerySeed<'_>) {
     let input = format!("[{{\"Query\":{{\"text\":{}}}}}]", crate_quote(seed.text));
     let exchange = seed
         .exchange_id
-        .map(str::to_string)
-        .unwrap_or_else(|| format!("{}-ex", seed.conversation_id));
+        .map_or_else(|| format!("{}-ex", seed.conversation_id), str::to_string);
     db.execute(
         "INSERT INTO ai_queries (exchange_id, conversation_id, start_ts, input, working_directory, output_status, model_id)
          VALUES (?, ?, ?, ?, ?, '', ?)",
@@ -206,7 +205,7 @@ pub fn seed_block(db: &Connection, seed: BlockSeed<'_>) {
     .expect("insert block");
 }
 
-/// Seed an agent_conversations row — the durable per-conversation stamp.
+/// Seed an `agent_conversations` row — the durable per-conversation stamp.
 pub fn seed_conversation(db: &Connection, conversation_id: &str, last_modified_at: Option<&str>) {
     db.execute(
         "INSERT INTO agent_conversations (conversation_id, conversation_data, last_modified_at) VALUES (?, '{}', ?)",
@@ -218,7 +217,7 @@ pub fn seed_conversation(db: &Connection, conversation_id: &str, last_modified_a
     .expect("insert conversation");
 }
 
-/// Seed an agent_tasks row; `None` fields take the original defaults.
+/// Seed an `agent_tasks` row; `None` fields take the original defaults.
 pub fn seed_task(
     db: &Connection,
     conversation_id: &str,
@@ -226,9 +225,7 @@ pub fn seed_task(
     task_id: Option<&str>,
     last_modified_at: Option<&str>,
 ) {
-    let task_id = task_id
-        .map(str::to_string)
-        .unwrap_or_else(|| format!("{conversation_id}-task"));
+    let task_id = task_id.map_or_else(|| format!("{conversation_id}-task"), str::to_string);
     db.execute(
         "INSERT INTO agent_tasks (conversation_id, task_id, task, last_modified_at) VALUES (?, ?, ?, ?)",
         params![

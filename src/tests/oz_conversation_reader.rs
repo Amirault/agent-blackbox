@@ -348,7 +348,7 @@ impl OzCommand for FakeOz {
     fn output(&self, args: &[&str]) -> Result<String, ReadError> {
         self.calls
             .borrow_mut()
-            .push(args.iter().map(|a| a.to_string()).collect());
+            .push(args.iter().map(|a| (*a).to_string()).collect());
         if self.fail {
             return Err(ReadError::SourceAccess("oz run get failed: not logged in".to_string()));
         }

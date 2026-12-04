@@ -1,4 +1,4 @@
-//! Warp's local SQLite DB: live DB discovery and a read-only `VACUUM INTO`
+//! Warp's local `SQLite` DB: live DB discovery and a read-only `VACUUM INTO`
 //! snapshot.
 
 use std::fs;
@@ -9,7 +9,7 @@ use crate::adapters::warp::conversation_reader::ConversationSource;
 use crate::domain::source_errors::ReadError;
 use crate::js::{date, path};
 
-/// Known relative locations of the Warp SQLite DB (macOS).
+/// Known relative locations of the Warp `SQLite` DB (macOS).
 const PROBE_REL_PATHS: [&str; 1] =
     ["Library/Group Containers/2BBY89MBSN.dev.warp/Library/Application Support/dev.warp.Warp-Stable/warp.sqlite"];
 

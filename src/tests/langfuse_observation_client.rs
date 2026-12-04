@@ -33,7 +33,10 @@ fn default_env_file(home: &TempDir) -> String {
 }
 
 fn env(pairs: &[(&str, &str)]) -> HashMap<String, String> {
-    pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    pairs
+        .iter()
+        .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+        .collect()
 }
 
 fn resolve(home: &TempDir, vars: &[(&str, &str)], env_file: Option<String>) -> Result<LangfuseCredentials, ReadError> {
@@ -86,7 +89,10 @@ fn query_map(request: &RecordedRequest) -> BTreeMap<String, String> {
 }
 
 fn map(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
-    pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    pairs
+        .iter()
+        .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+        .collect()
 }
 
 fn since(from: &str) -> ObservationQuery {

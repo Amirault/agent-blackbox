@@ -371,9 +371,8 @@ fn content_text(value: Option<&Value>) -> String {
 
 /// A subagent's records carry its parent's `sessionId`: they join that session.
 fn conversation_id(record: &JsonlRecord) -> String {
-    record
-        .value
-        .get_str("sessionId")
-        .map(str::to_string)
-        .unwrap_or_else(|| path::basename_without(&record.file_path, ".jsonl").to_string())
+    record.value.get_str("sessionId").map_or_else(
+        || path::basename_without(&record.file_path, ".jsonl").to_string(),
+        str::to_string,
+    )
 }

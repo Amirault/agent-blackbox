@@ -219,7 +219,7 @@ struct Parser {
 
 impl Parser {
     fn peek(&self) -> &str {
-        self.tokens.get(self.pos).map(String::as_str).unwrap_or("")
+        self.tokens.get(self.pos).map_or("", String::as_str)
     }
 
     fn next(&mut self) -> String {
