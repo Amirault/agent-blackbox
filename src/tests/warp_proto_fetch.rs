@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::fmt::Write as _;
 
 use sha2::{Digest, Sha256};
 
@@ -60,8 +61,10 @@ fn fetcher(files: &[(&str, &str)]) -> FakeFetcher {
 fn sha256(text: &str) -> String {
     Sha256::digest(text.as_bytes())
         .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+        .fold(String::new(), |mut out, b| {
+            let _ = write!(out, "{b:02x}");
+            out
+        })
 }
 
 #[test]
@@ -114,7 +117,7 @@ fn a_second_load_reads_the_cache_without_fetching() {
     // Then
     assert_eq!(first.calls.borrow().len(), 1);
     assert!(second.is_ok(), "{second:?}");
-    assert!(offline.calls.borrow().is_empty());
+    assert_eq!(offline.calls.borrow().len(), 0, "{:?}", offline.calls.borrow());
 }
 
 #[test]

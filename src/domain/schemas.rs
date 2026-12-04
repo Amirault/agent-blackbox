@@ -125,12 +125,14 @@ pub fn parse_query_input(raw: &str) -> Result<String, String> {
     if !issues.is_empty() {
         return Err(format_issues(&issues));
     }
-    let text = items[0]
-        .as_object()
+    items
+        .first()
+        .and_then(Value::as_object)
         .and_then(|e| e.get("Query"))
         .and_then(Value::as_object)
-        .and_then(|q| q.get_str("text"));
-    Ok(text.expect("validated").to_string())
+        .and_then(|q| q.get_str("text"))
+        .map(str::to_string)
+        .ok_or_else(|| format_issues(&[Issue::TooSmallArray { path: vec![] }]))
 }
 
 /// `blocks.ai_metadata` — binds a block to a conversation (and tags subagent

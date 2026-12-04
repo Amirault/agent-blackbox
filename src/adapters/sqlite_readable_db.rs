@@ -41,6 +41,7 @@ impl Cell {
     /// The value as a JS number (`None` for NULL or non-numeric).
     pub fn number(&self) -> Option<f64> {
         match self {
+            #[allow(clippy::as_conversions)] // i64 -> f64 has no From impl
             Cell::Integer(i) => Some(*i as f64),
             Cell::Real(f) => Some(*f),
             _ => None,
@@ -81,7 +82,8 @@ impl Row {
         self.names
             .iter()
             .position(|n| n == name)
-            .map_or(&NULL, |i| &self.cells[i])
+            .and_then(|i| self.cells.get(i))
+            .unwrap_or(&NULL)
     }
 }
 

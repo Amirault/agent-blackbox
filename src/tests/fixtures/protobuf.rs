@@ -6,7 +6,7 @@ pub fn encode_varint(n: u32) -> Vec<u8> {
     let mut bytes = Vec::new();
     let mut v = n;
     loop {
-        let mut b = (v & 0x7f) as u8;
+        let mut b = u8::try_from(v & 0x7f).expect("seven bits fit a byte");
         v >>= 7;
         if v > 0 {
             b |= 0x80;
@@ -24,7 +24,9 @@ pub fn encode_tag(field_number: u32, wire_type: u32) -> Vec<u8> {
 
 pub fn encode_length_delimited(field_number: u32, data: &[u8]) -> Vec<u8> {
     let mut out = encode_tag(field_number, 2);
-    out.extend(encode_varint(data.len() as u32));
+    out.extend(encode_varint(
+        u32::try_from(data.len()).expect("fixture length fits u32"),
+    ));
     out.extend_from_slice(data);
     out
 }

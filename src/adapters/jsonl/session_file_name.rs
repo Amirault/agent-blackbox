@@ -33,5 +33,5 @@ pub fn session_file_name(conversation_id: &str) -> String {
         })
         .collect();
     let digest = sha1_hex(conversation_id.as_bytes());
-    format!("{sanitized}-{}", &digest[..8])
+    format!("{sanitized}-{}", digest.get(..8).unwrap_or(&digest))
 }

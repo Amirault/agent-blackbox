@@ -16,14 +16,19 @@ const LONE_SURROGATE_BASE: u32 = 0xF0000;
 /// Encode one lone UTF-16 surrogate (0xD800..=0xDFFF) into `out`.
 pub fn push_lone_surrogate(out: &mut String, unit: u16) {
     out.push(LONE_SURROGATE_TAG);
-    out.push(char::from_u32(LONE_SURROGATE_BASE + u32::from(unit - 0xD800)).expect("plane 15 code point"));
+    // Every value in LONE_SURROGATE_BASE..+0x800 is a valid plane-15 code point.
+    if let Some(payload) = char::from_u32(LONE_SURROGATE_BASE + u32::from(unit - 0xD800)) {
+        out.push(payload);
+    }
 }
 
 /// Decode the payload character of an encoded lone surrogate.
 pub fn lone_surrogate_unit(payload: char) -> Option<u16> {
-    let code = payload as u32;
+    let code = u32::from(payload);
     if (LONE_SURROGATE_BASE..LONE_SURROGATE_BASE + 0x800).contains(&code) {
-        Some((code - LONE_SURROGATE_BASE) as u16 + 0xD800)
+        u16::try_from(code - LONE_SURROGATE_BASE)
+            .ok()
+            .map(|offset| offset + 0xD800)
     } else {
         None
     }
@@ -78,12 +83,15 @@ pub fn utf16_len(s: &str) -> usize {
 /// `s.slice(start, end)` with non-negative, already clamped indexes.
 pub fn utf16_slice(s: &str, start: usize, end: usize) -> String {
     if s.is_ascii() {
-        return s[start.min(s.len())..end.min(s.len())].to_string();
+        return s
+            .get(start.min(s.len())..end.min(s.len()))
+            .unwrap_or_default()
+            .to_string();
     }
     let units = utf16_units(s);
     let end = end.min(units.len());
     let start = start.min(end);
-    from_utf16_units(&units[start..end])
+    from_utf16_units(units.get(start..end).unwrap_or_default())
 }
 
 /// `String.prototype.trim` whitespace: `WhiteSpace` and `LineTerminator`.
@@ -134,7 +142,11 @@ pub fn js_cmp(a: &str, b: &str) -> Ordering {
 fn primary_weight(c: u8) -> Option<u16> {
     const ORDER: &[u8] = b"\t\n\x0b\x0c\r _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789abcdefghijklmnopqrstuvwxyz";
     let lower = c.to_ascii_lowercase();
-    ORDER.iter().position(|&o| o == lower).map(|p| p as u16 + 1)
+    ORDER
+        .iter()
+        .position(|&o| o == lower)
+        .and_then(|p| u16::try_from(p).ok())
+        .map(|p| p + 1)
 }
 
 /// `a.localeCompare(b)` for the ids this tool sorts.

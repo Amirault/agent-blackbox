@@ -84,19 +84,19 @@ fn read_env_file(file: &str) -> HashMap<String, String> {
         {
             line = rest.trim_start();
         }
-        let Some(separator) = line.find('=') else { continue };
-        if line.starts_with('#') || separator == 0 {
+        let Some((raw_key, raw_value)) = line.split_once('=') else {
+            continue;
+        };
+        if line.starts_with('#') || raw_key.is_empty() {
             continue;
         }
-        let key = js_trim(&line[..separator]).to_string();
-        let mut value = js_trim(&line[separator + 1..]);
+        let key = js_trim(raw_key).to_string();
+        let mut value = js_trim(raw_value);
         for quote in ['\'', '"'] {
-            if value.len() >= 2
-                && value.starts_with(quote)
-                && value.ends_with(quote)
-                && !value[1..value.len() - 1].contains('\n')
+            if let Some(inner) = value.strip_prefix(quote).and_then(|rest| rest.strip_suffix(quote))
+                && !inner.contains('\n')
             {
-                value = &value[1..value.len() - 1];
+                value = inner;
                 break;
             }
         }
@@ -111,13 +111,14 @@ fn basic_auth(user: &str, password: &str) -> String {
     let input = format!("{user}:{password}").into_bytes();
     let mut out = String::new();
     for chunk in input.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
-        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        let byte = |i: usize| u32::from(chunk.get(i).copied().unwrap_or(0));
+        let n = (byte(0) << 16) | (byte(1) << 8) | byte(2);
         for i in 0..4 {
-            if i <= chunk.len() {
-                out.push(ALPHABET[((n >> (18 - 6 * i)) & 63) as usize] as char);
-            } else {
-                out.push('=');
+            let sextet = (n >> (18 - 6 * i)) & 63;
+            let symbol = usize::try_from(sextet).ok().and_then(|s| ALPHABET.get(s));
+            match symbol {
+                Some(&symbol) if i <= chunk.len() => out.push(char::from(symbol)),
+                _ => out.push('='),
             }
         }
     }

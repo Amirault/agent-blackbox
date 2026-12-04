@@ -19,8 +19,10 @@ fn read_first_line(file: &str) -> Result<Option<String>, String> {
     let mut handle = fs::File::open(file).map_err(|e| node_io_message(&e, "open", file))?;
     let mut chunk = vec![0u8; FIRST_LINE_BUDGET];
     let mut read = 0;
-    while read < chunk.len() {
-        match handle.read(&mut chunk[read..]) {
+    while let Some(rest) = chunk.get_mut(read..)
+        && !rest.is_empty()
+    {
+        match handle.read(rest) {
             Ok(0) => break,
             Ok(n) => read += n,
             Err(e) => return Err(node_io_message(&e, "read", file)),
@@ -29,9 +31,10 @@ fn read_first_line(file: &str) -> Result<Option<String>, String> {
     if read == 0 {
         return Ok(None);
     }
-    let text = String::from_utf8_lossy(&chunk[..read]).into_owned();
-    Ok(Some(match text.find('\n') {
-        Some(i) => text[..i].to_string(),
+    chunk.truncate(read);
+    let text = String::from_utf8_lossy(&chunk).into_owned();
+    Ok(Some(match text.split_once('\n') {
+        Some((first, _)) => first.to_string(),
         None => text,
     }))
 }
@@ -96,13 +99,13 @@ pub fn scan_stored_sessions(sessions_dir: &str, source: Source, no_merge: bool) 
     let mut names: Vec<String> = entries
         .filter_map(Result::ok)
         .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|name| name.ends_with(".jsonl"))
+        .filter(|name| name.strip_suffix(".jsonl").is_some())
         .collect();
     names.sort_by(|a, b| js_cmp(a, b));
 
     for name in names {
         let file = path::join(&[sessions_dir, &name]);
-        let file_name = name[..name.len() - ".jsonl".len()].to_string();
+        let file_name = name.strip_suffix(".jsonl").unwrap_or(&name).to_string();
         let header = match guard(&file_name, &file) {
             Ok(header) => header,
             Err(error) => {
@@ -152,10 +155,10 @@ pub fn scan_stored_sessions(sessions_dir: &str, source: Source, no_merge: bool) 
 pub fn load_stored_session(file: &str) -> Result<SessionFile, String> {
     let raw = read_text(file)?;
     let lines = content_lines(&raw);
-    if lines.is_empty() {
+    let Some(&first_line) = lines.first() else {
         return Err(format!("corrupt session file \"{file}\": empty file"));
-    }
-    let header = parse_header_line(Some(lines[0]), file)?;
+    };
+    let header = parse_header_line(Some(first_line), file)?;
     let mut events = Vec::new();
     for (i, line) in lines.iter().enumerate().skip(1) {
         if line.is_empty() {

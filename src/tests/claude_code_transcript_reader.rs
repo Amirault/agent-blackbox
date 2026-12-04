@@ -6,6 +6,7 @@ use super::session_export::{export, session_events};
 use crate::adapters::claude_code::transcript_reader::ClaudeCodeTranscriptReader;
 use crate::domain::models::{SessionRunSummary, SkippedRow, Source};
 use crate::js::{Object, Value};
+use std::fmt::Write as _;
 
 fn obj(pairs: Vec<(&str, Value)>) -> Object {
     let mut object = Object::new();
@@ -25,7 +26,10 @@ fn arr(items: Vec<Object>) -> Value {
 
 fn write_lines(path: &std::path::Path, entries: &[Object]) {
     std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-    let body: String = entries.iter().map(|e| format!("{}\n", e.to_json())).collect();
+    let body: String = entries.iter().fold(String::new(), |mut body, e| {
+        let _ = writeln!(body, "{}", e.to_json());
+        body
+    });
     std::fs::write(path, body).expect("write transcript");
 }
 
@@ -251,7 +255,9 @@ fn each_transcript_becomes_one_session_with_claude_events_preserved() {
         .iter()
         .map(|e| e.get("seq").and_then(Value::as_f64).expect("seq"))
         .collect();
-    let expected_seqs: Vec<f64> = (1..=events.len()).map(|i| i as f64).collect();
+    let expected_seqs: Vec<f64> = (1..=events.len())
+        .map(|i| u32::try_from(i).map(f64::from).expect("small seq"))
+        .collect();
     assert_eq!(seqs, expected_seqs);
     let ts: Vec<&str> = events.iter().map(|e| e.get_str("ts").expect("ts")).collect();
     let mut sorted_ts = ts.clone();

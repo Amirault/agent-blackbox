@@ -151,8 +151,7 @@ fn removed_option_hint(name: &str) -> Option<&'static str> {
 pub fn parse_args(argv: &[String]) -> Result<CliArgs, String> {
     let mut args = CliArgs::default();
     let mut i = 0;
-    while i < argv.len() {
-        let arg = &argv[i];
+    while let Some(arg) = argv.get(i) {
         if arg == "--" {
             if let Some(next) = argv.get(i + 1) {
                 return Err(format!(
@@ -192,8 +191,8 @@ pub fn parse_args(argv: &[String]) -> Result<CliArgs, String> {
             } else {
                 return Err(format!("Unknown option '--{name}'"));
             }
-        } else if arg.len() > 1 && arg.starts_with('-') {
-            for c in arg[1..].chars() {
+        } else if let Some(short) = arg.strip_prefix('-').filter(|s| !s.is_empty()) {
+            for c in short.chars() {
                 if c == 'h' {
                     args.help = true;
                 } else {

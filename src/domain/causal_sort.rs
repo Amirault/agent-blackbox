@@ -1,6 +1,7 @@
 //! Causal sort key for drafts whose source persists true insertion order.
 
 use std::collections::HashMap;
+use std::hash::BuildHasher;
 
 use super::models::EventDraft;
 use crate::js::Value;
@@ -13,7 +14,10 @@ use crate::js::string::js_cmp;
 /// `message_id`, raise only the internal sort key to the previous timestamp in
 /// the same conversation; this preserves causality while keeping the public `ts`
 /// intact. The caller keeps one high-water map per run.
-pub fn causal_sort_timestamp(draft: &EventDraft, high_water_by_conversation: &mut HashMap<String, String>) -> String {
+pub fn causal_sort_timestamp<S: BuildHasher>(
+    draft: &EventDraft,
+    high_water_by_conversation: &mut HashMap<String, String, S>,
+) -> String {
     if !matches!(draft.meta.get("message_id"), Some(Value::Number(_))) {
         return draft.ts.clone();
     }

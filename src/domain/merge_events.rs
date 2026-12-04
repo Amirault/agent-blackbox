@@ -109,6 +109,20 @@ fn by_ts(a: &EventRecord, b: &EventRecord) -> Ordering {
 /// A stable merge sort that, unlike `slice::sort_by`, never panics on an
 /// inconsistent comparator (JavaScript's `Array.prototype.sort` does not either).
 pub fn stable_sort_by<T>(items: &mut Vec<T>, mut compare: impl FnMut(&T, &T) -> Ordering) {
+    /// Compare the items at positions `a` and `b` of `order`.
+    fn compare_at<T>(
+        items: &[T],
+        order: &[usize],
+        a: usize,
+        b: usize,
+        compare: &mut impl FnMut(&T, &T) -> Ordering,
+    ) -> Ordering {
+        let item = |position: usize| order.get(position).and_then(|&index| items.get(index));
+        match (item(a), item(b)) {
+            (Some(x), Some(y)) => compare(x, y),
+            _ => Ordering::Equal,
+        }
+    }
     fn merge_sort<T>(
         order: &mut [usize],
         buffer: &mut Vec<usize>,
@@ -122,7 +136,7 @@ pub fn stable_sort_by<T>(items: &mut Vec<T>, mut compare: impl FnMut(&T, &T) -> 
         if n <= 16 {
             for i in 1..n {
                 let mut j = i;
-                while j > 0 && compare(&items[order[j - 1]], &items[order[j]]) == Ordering::Greater {
+                while j > 0 && compare_at(items, order, j - 1, j, compare) == Ordering::Greater {
                     order.swap(j - 1, j);
                     j -= 1;
                 }
@@ -130,31 +144,44 @@ pub fn stable_sort_by<T>(items: &mut Vec<T>, mut compare: impl FnMut(&T, &T) -> 
             return;
         }
         let mid = n / 2;
-        merge_sort(&mut order[..mid], buffer, items, compare);
-        merge_sort(&mut order[mid..], buffer, items, compare);
-        if compare(&items[order[mid - 1]], &items[order[mid]]) != Ordering::Greater {
+        let Some((left, right)) = order.split_at_mut_checked(mid) else {
+            return;
+        };
+        merge_sort(left, buffer, items, compare);
+        merge_sort(right, buffer, items, compare);
+        if compare_at(items, order, mid - 1, mid, compare) != Ordering::Greater {
             return;
         }
         buffer.clear();
-        let (mut i, mut j) = (0, mid);
-        while i < mid && j < n {
-            if compare(&items[order[j]], &items[order[i]]) == Ordering::Less {
-                buffer.push(order[j]);
-                j += 1;
+        let (left, right) = order.split_at(mid);
+        let mut left = left.iter().copied().peekable();
+        let mut right = right.iter().copied().peekable();
+        while let (Some(&i), Some(&j)) = (left.peek(), right.peek()) {
+            let ordering = match (items.get(j), items.get(i)) {
+                (Some(y), Some(x)) => compare(y, x),
+                _ => Ordering::Equal,
+            };
+            if ordering == Ordering::Less {
+                buffer.push(j);
+                right.next();
             } else {
-                buffer.push(order[i]);
-                i += 1;
+                buffer.push(i);
+                left.next();
             }
         }
-        buffer.extend_from_slice(&order[i..mid]);
-        buffer.extend_from_slice(&order[j..n]);
+        buffer.extend(left);
+        buffer.extend(right);
         order.copy_from_slice(buffer);
     }
     let mut order: Vec<usize> = (0..items.len()).collect();
     let mut buffer = Vec::with_capacity(items.len());
     merge_sort(&mut order, &mut buffer, items, &mut compare);
     let mut slots: Vec<Option<T>> = items.drain(..).map(Some).collect();
-    items.extend(order.into_iter().map(|i| slots[i].take().expect("each item once")));
+    items.extend(
+        order
+            .into_iter()
+            .filter_map(|index| slots.get_mut(index).and_then(Option::take)),
+    );
 }
 
 fn claim_fresh_index(
@@ -165,7 +192,10 @@ fn claim_fresh_index(
 ) -> Option<usize> {
     let candidates = index.get(key)?;
     let mut cursor = cursors.get(key).copied().unwrap_or(0);
-    while cursor < candidates.len() && consumed.contains(&candidates[cursor]) {
+    while candidates
+        .get(cursor)
+        .is_some_and(|candidate| consumed.contains(candidate))
+    {
         cursor += 1;
     }
     cursors.insert(key.to_string(), cursor + 1);
@@ -218,7 +248,9 @@ pub fn merge_event_lists(stored: &[EventRecord], fresh: &[EventRecord]) -> Vec<E
             continue;
         };
         consumed.insert(fresh_index);
-        let fresh_event = &mut unioned[fresh_index];
+        let Some(fresh_event) = unioned.get_mut(fresh_index) else {
+            continue;
+        };
         if has_mutable_task_timestamp(fresh_event) && js_less(stored_event.get("ts"), fresh_event.get("ts")) {
             let ts = stored_event.get("ts").cloned().unwrap_or_default();
             fresh_event.insert("ts", ts);

@@ -69,17 +69,19 @@ pub fn format_session_report(summary: &SessionRunSummary) -> RunReport {
         .iter()
         .map(|w| format!("wrote {} ({} events)", w.path, w.events))
         .collect();
-    let mut tally = format!(
-        "{} {}: {} written, {} unchanged, {} untouched",
+    let grep_tally = summary
+        .grep
+        .as_ref()
+        .map(|grep| format!(", {} not matching --grep \"{grep}\"", summary.unmatched.len()))
+        .unwrap_or_default();
+    let tally = format!(
+        "{} {}: {} written, {} unchanged, {} untouched{grep_tally}",
         summary.enumerated,
         if summary.enumerated == 1 { "session" } else { "sessions" },
         summary.written.len(),
         summary.unchanged.len(),
         summary.untouched.len()
     );
-    if let Some(grep) = &summary.grep {
-        tally.push_str(&format!(", {} not matching --grep \"{grep}\"", summary.unmatched.len()));
-    }
     stdout.push(tally);
     let stderr = if warnings.is_empty() {
         vec![]

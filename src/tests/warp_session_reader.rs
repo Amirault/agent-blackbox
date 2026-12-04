@@ -23,9 +23,9 @@ fn setup() -> (TempDir, String, rusqlite::Connection) {
     (tmp, db_path, db)
 }
 
-fn read_sessions(db_path: &str, options: ReadSessionsOptions) -> SessionsRead {
+fn read_sessions(db_path: &str, options: &ReadSessionsOptions) -> SessionsRead {
     WarpConversationReader::new(fake_source(db_path))
-        .read_sessions(&options)
+        .read_sessions(options)
         .expect("read sessions")
 }
 
@@ -64,7 +64,7 @@ fn enumeration_unions_both_durable_tables_and_takes_the_max_stamp() {
     );
 
     // When
-    let read = read_sessions(&db_path, ReadSessionsOptions::default());
+    let read = read_sessions(&db_path, &ReadSessionsOptions::default());
 
     // Then
     assert_eq!(read.source, Source::Warp);
@@ -91,9 +91,9 @@ fn since_enumerates_only_conversations_at_or_after_the_cutoff() {
     };
 
     // When
-    let after_july = read_sessions(&db_path, since("2026-07-01"));
-    let at_boundary = read_sessions(&db_path, since("2026-07-15T09:00:00Z"));
-    let after_june = read_sessions(&db_path, since("2026-06-01"));
+    let after_july = read_sessions(&db_path, &since("2026-07-01"));
+    let at_boundary = read_sessions(&db_path, &since("2026-07-15T09:00:00Z"));
+    let after_june = read_sessions(&db_path, &since("2026-06-01"));
 
     // Then
     assert_eq!(session_ids(&after_july), vec!["c2"]);
@@ -127,7 +127,7 @@ fn gather_collects_queries_blocks_and_tasks_for_each_cid_only() {
     seed_query(&db, query("c2", "2026-07-01 09:10:00.000000", "other conversation"));
 
     // When
-    let read = read_sessions(&db_path, ReadSessionsOptions::default());
+    let read = read_sessions(&db_path, &ReadSessionsOptions::default());
 
     // Then — both conversations enumerate and gather
     let c1 = read.reads.get(&"c1".to_string()).expect("c1");
@@ -173,7 +173,7 @@ fn only_changed_or_new_conversations_are_gathered_and_conversation_filter_forces
     // When
     let read = read_sessions(
         &db_path,
-        ReadSessionsOptions {
+        &ReadSessionsOptions {
             stored_by_cid: stored_by_cid.clone(),
             ..ReadSessionsOptions::default()
         },
@@ -187,7 +187,7 @@ fn only_changed_or_new_conversations_are_gathered_and_conversation_filter_forces
     // And — the --conversation debug filter always gathers its conversation
     let forced = read_sessions(
         &db_path,
-        ReadSessionsOptions {
+        &ReadSessionsOptions {
             conversation: Some("c1".to_string()),
             stored_by_cid,
             ..ReadSessionsOptions::default()
@@ -211,8 +211,8 @@ fn since_and_until_enumerate_only_conversations_inside_the_range() {
     };
 
     // When
-    let july = read_sessions(&db_path, range("2026-07-01", "2026-07-31"));
-    let at_boundary = read_sessions(&db_path, range("2026-06-01", "2026-07-15T09:00:00Z"));
+    let july = read_sessions(&db_path, &range("2026-07-01", "2026-07-31"));
+    let at_boundary = read_sessions(&db_path, &range("2026-06-01", "2026-07-15T09:00:00Z"));
 
     // Then
     assert_eq!(session_ids(&july), vec!["c2"]);
@@ -237,7 +237,7 @@ fn conversations_left_only_in_ai_queries_or_blocks_are_enumerated_and_gathered()
     );
 
     // When
-    let read = read_sessions(&db_path, ReadSessionsOptions::default());
+    let read = read_sessions(&db_path, &ReadSessionsOptions::default());
 
     // Then
     let stamps: Vec<(&str, Option<&str>)> = read
@@ -285,8 +285,8 @@ fn a_dropped_conversation_with_only_empty_exchanges_is_not_enumerated() {
     .expect("insert");
 
     // When
-    let read = read_sessions(&db_path, ReadSessionsOptions::default());
+    let read = read_sessions(&db_path, &ReadSessionsOptions::default());
 
     // Then
-    assert!(session_ids(&read).is_empty());
+    assert_eq!(session_ids(&read).len(), 0, "{:?}", session_ids(&read));
 }

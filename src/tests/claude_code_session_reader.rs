@@ -10,6 +10,7 @@ use crate::domain::ordered_map::OrderedMap;
 use crate::domain::ports::{ReadSessionsOptions, SessionReader};
 use crate::js::{Object, Value, date, json};
 use crate::usecases::extract_sessions::{ExtractSessionsOptions, extract_sessions};
+use std::fmt::Write as _;
 
 const PROJECT: &str = "-Users-dev-acme-app";
 
@@ -42,9 +43,13 @@ fn records(session_id: &str, count: usize, extra: &[(&str, &str)]) -> Vec<Object
 fn write_jsonl(file_path: &str, entries: &[Object], mtime: &str) {
     let path = std::path::Path::new(file_path);
     std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-    let body: String = entries.iter().map(|e| format!("{}\n", e.to_json())).collect();
+    let body: String = entries.iter().fold(String::new(), |mut body, e| {
+        let _ = writeln!(body, "{}", e.to_json());
+        body
+    });
     std::fs::write(path, body).expect("write transcript");
     let ms = date::parse(mtime);
+    #[allow(clippy::as_conversions)] // f64 -> u64 has no From impl
     let at = std::time::UNIX_EPOCH + std::time::Duration::from_millis(ms as u64);
     std::fs::File::options()
         .write(true)
@@ -181,8 +186,7 @@ fn example2_rerun_with_no_transcript_change_writes_both_files_then_reports_both_
         .collect();
     assert_eq!(written, vec![("a1b2c3.jsonl", 60), ("d4e5f6.jsonl", 9)]);
     let lines: Vec<Object> = first_bytes
-        .trim()
-        .split('\n')
+        .lines()
         .map(|line| json::parse(line).expect("json").as_object().expect("object").clone())
         .collect();
     assert_eq!(lines[0].get_str("type"), Some("session_header"));

@@ -4,13 +4,22 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const MS_PER_DAY: f64 = 86_400_000.0;
+const MS_PER_DAY_INT: i64 = 86_400_000;
 /// ECMAScript `TimeClip` bound.
 const MAX_TIME: f64 = 8.64e15;
 
 /// `Date.now()`.
 pub fn now_ms() -> f64 {
     let elapsed = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-    elapsed.as_millis() as f64
+    #[allow(clippy::as_conversions)] // u128 -> f64 has no From impl
+    let ms = elapsed.as_millis() as f64;
+    ms
+}
+
+/// A whole millisecond count as a JavaScript number.
+#[allow(clippy::as_conversions)] // i64 -> f64 has no From impl
+fn to_number(value: i64) -> f64 {
+    value as f64
 }
 
 /// Days since 1970-01-01 of a proleptic Gregorian civil date.
@@ -52,9 +61,11 @@ pub fn to_iso_string(ms: f64) -> Option<String> {
     if t.is_nan() {
         return None;
     }
+    // `t` is integral and within ±8.64e15, so it fits an i64 exactly.
+    #[allow(clippy::as_conversions)] // f64 -> i64 has no From impl
     let t = t as i64;
-    let days = t.div_euclid(MS_PER_DAY as i64);
-    let in_day = t.rem_euclid(MS_PER_DAY as i64);
+    let days = t.div_euclid(MS_PER_DAY_INT);
+    let in_day = t.rem_euclid(MS_PER_DAY_INT);
     let (year, month, day) = civil_from_days(days);
     let (h, m, s, ms) = (
         in_day / 3_600_000,
@@ -91,19 +102,16 @@ fn digits(s: &[u8], at: usize, n: usize) -> Option<i64> {
 
 fn parse_iso(s: &[u8]) -> Option<f64> {
     let mut i;
-    let year = match s.first()? {
-        b'+' | b'-' => {
-            let y = digits(s, 1, 6)?;
-            if s[0] == b'-' && y == 0 {
-                return None;
-            }
-            i = 7;
-            if s[0] == b'-' { -y } else { y }
+    let year = if let sign @ (b'+' | b'-') = *s.first()? {
+        let y = digits(s, 1, 6)?;
+        if sign == b'-' && y == 0 {
+            return None;
         }
-        _ => {
-            i = 4;
-            digits(s, 0, 4)?
-        }
+        i = 7;
+        if sign == b'-' { -y } else { y }
+    } else {
+        i = 4;
+        digits(s, 0, 4)?
     };
     let (mut month, mut day) = (1, 1);
     if s.get(i) == Some(&b'-') {
@@ -117,7 +125,7 @@ fn parse_iso(s: &[u8]) -> Option<f64> {
     if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return None;
     }
-    let date_days = days_from_civil(year, month, day) as f64;
+    let date_days = to_number(days_from_civil(year, month, day));
     if i == s.len() {
         return Some(time_clip(date_days * MS_PER_DAY)).filter(|t| !t.is_nan());
     }
@@ -143,9 +151,9 @@ fn parse_iso(s: &[u8]) -> Option<f64> {
             if end == start {
                 return None;
             }
-            let fraction = &s[start..end.min(start + 3)];
+            let fraction = s.get(start..end.min(start + 3))?;
             millis = fraction.iter().fold(0i64, |acc, d| acc * 10 + i64::from(d - b'0'))
-                * 10i64.pow(3 - fraction.len() as u32);
+                * 10i64.pow(3 - u32::try_from(fraction.len()).ok()?);
             i = end;
         }
     }
@@ -179,8 +187,8 @@ fn parse_iso(s: &[u8]) -> Option<f64> {
     if i != s.len() {
         return None;
     }
-    let ms = date_days * MS_PER_DAY + (hour * 3_600_000 + minute * 60_000 + second * 1000 + millis) as f64
-        - (offset_minutes * 60_000) as f64;
+    let ms = date_days * MS_PER_DAY + to_number(hour * 3_600_000 + minute * 60_000 + second * 1000 + millis)
+        - to_number(offset_minutes * 60_000);
     Some(time_clip(ms)).filter(|t| !t.is_nan())
 }
 
@@ -191,20 +199,20 @@ mod tests {
     #[test]
     fn parses_like_v8() {
         let cases = [
-            ("2026-07-01T10:00:00Z", 1782900000000.0),
-            ("2026-07-01T10:00Z", 1782900000000.0),
-            ("2026-07-01T10:00:00+0200", 1782892800000.0),
-            ("2026-07-01T10:00:00.12345678901Z", 1782900000123.0),
-            ("2026-02-31T00:00:00Z", 1772496000000.0),
-            ("2026-07-01T24:00:00Z", 1782950400000.0),
-            ("2026-07-01T10:00:00+23:59", 1782813660000.0),
-            ("2026-07-01T10:00:00-0530", 1782919800000.0),
-            ("0000-01-01T00:00:00Z", -62167219200000.0),
-            ("2026-02-30", 1772409600000.0),
-            ("2026-07-01t10:00:00z", 1782900000000.0),
+            ("2026-07-01T10:00:00Z", 1_782_900_000_000.0),
+            ("2026-07-01T10:00Z", 1_782_900_000_000.0),
+            ("2026-07-01T10:00:00+0200", 1_782_892_800_000.0),
+            ("2026-07-01T10:00:00.12345678901Z", 1_782_900_000_123.0),
+            ("2026-02-31T00:00:00Z", 1_772_496_000_000.0),
+            ("2026-07-01T24:00:00Z", 1_782_950_400_000.0),
+            ("2026-07-01T10:00:00+23:59", 1_782_813_660_000.0),
+            ("2026-07-01T10:00:00-0530", 1_782_919_800_000.0),
+            ("0000-01-01T00:00:00Z", -62_167_219_200_000.0),
+            ("2026-02-30", 1_772_409_600_000.0),
+            ("2026-07-01t10:00:00z", 1_782_900_000_000.0),
         ];
         for (text, expected) in cases {
-            assert_eq!(parse(text), expected, "{text}");
+            assert!(parse(text).total_cmp(&expected).is_eq(), "{text}");
         }
         for bad in [
             "2026-07-01T10Z",
@@ -225,9 +233,18 @@ mod tests {
 
     #[test]
     fn prints_iso_strings() {
-        assert_eq!(to_iso_string(1792600450355.0).unwrap(), "2026-10-21T16:34:10.355Z");
-        assert_eq!(to_iso_string(-62167219200000.0).unwrap(), "0000-01-01T00:00:00.000Z");
-        assert_eq!(to_iso_string(1784000000123.456).unwrap(), "2026-07-14T03:33:20.123Z");
+        assert_eq!(
+            to_iso_string(1_792_600_450_355.0).as_deref(),
+            Some("2026-10-21T16:34:10.355Z")
+        );
+        assert_eq!(
+            to_iso_string(-62_167_219_200_000.0).as_deref(),
+            Some("0000-01-01T00:00:00.000Z")
+        );
+        assert_eq!(
+            to_iso_string(1_784_000_000_123.456).as_deref(),
+            Some("2026-07-14T03:33:20.123Z")
+        );
         assert!(to_iso_string(f64::NAN).is_none());
     }
 }

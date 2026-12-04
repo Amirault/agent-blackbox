@@ -73,9 +73,15 @@ fn mtime_ms(file: &str) -> Result<f64, ReadError> {
         .and_then(|m| m.modified())
         .map_err(|e| ReadError::Other(e.to_string()))?;
     Ok(match modified.duration_since(std::time::UNIX_EPOCH) {
-        Ok(d) => d.as_secs() as f64 * 1000.0 + f64::from(d.subsec_nanos()) / 1e6,
-        Err(e) => -(e.duration().as_secs() as f64 * 1000.0 + f64::from(e.duration().subsec_nanos()) / 1e6),
+        Ok(d) => duration_ms(d),
+        Err(e) => -duration_ms(e.duration()),
     })
+}
+
+/// A duration in fractional milliseconds.
+#[allow(clippy::as_conversions)] // u64 -> f64 has no From impl
+fn duration_ms(d: std::time::Duration) -> f64 {
+    d.as_secs() as f64 * 1000.0 + f64::from(d.subsec_nanos()) / 1e6
 }
 
 /// Group every transcript file by its session id, ordered by stamp then id.
@@ -156,7 +162,11 @@ fn collect_jsonl_files(dir: &str, files: &mut Vec<String>) {
         let Ok(file_type) = entry.file_type() else { continue };
         if file_type.is_dir() {
             collect_jsonl_files(&full, files);
-        } else if file_type.is_file() && name.ends_with(".jsonl") {
+        } else if file_type.is_file()
+            && Path::new(&name)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("jsonl"))
+        {
             files.push(full);
         }
     }

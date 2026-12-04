@@ -56,7 +56,7 @@ fn query_text_yields_a_user_query_event_with_cwd_git_and_model_metadata() {
     let result = read_queries(&readable(&db_path), &ids()).expect("read");
 
     // Then
-    assert!(result.skipped.is_empty());
+    assert_eq!(result.skipped.len(), 0, "{:?}", result.skipped);
     assert_eq!(result.drafts.len(), 1);
     let draft = &result.drafts[0];
     assert_eq!(draft.role, Role::User);
@@ -85,7 +85,7 @@ fn an_exchange_without_user_input_is_not_a_query_nor_a_skipped_row() {
     let result = read_queries(&readable(&db_path), &ids()).expect("read");
 
     // Then
-    assert!(result.drafts.is_empty());
+    assert_eq!(result.drafts.len(), 0, "{:?}", result.drafts);
     assert!(result.skipped.is_empty(), "{:?}", result.skipped);
 }
 
@@ -139,7 +139,7 @@ fn ansi_block_output_is_stripped_into_a_clean_command_tool_event() {
     let result = read_blocks(&readable(&db_path), &ids()).expect("read");
 
     // Then
-    assert!(result.skipped.is_empty());
+    assert_eq!(result.skipped.len(), 0, "{:?}", result.skipped);
     assert_eq!(result.drafts.len(), 1);
     let draft = &result.drafts[0];
     assert_eq!(draft.role, Role::Tool);
@@ -161,6 +161,8 @@ fn no_conversation_ids_return_empty_results() {
     let blocks = read_blocks(&db, &[]).expect("blocks");
 
     // Then
-    assert!(queries.drafts.is_empty() && queries.skipped.is_empty());
-    assert!(blocks.drafts.is_empty() && blocks.skipped.is_empty());
+    assert_eq!(queries.drafts.len(), 0, "{:?}", queries.drafts);
+    assert_eq!(queries.skipped.len(), 0, "{:?}", queries.skipped);
+    assert_eq!(blocks.drafts.len(), 0, "{:?}", blocks.drafts);
+    assert_eq!(blocks.skipped.len(), 0, "{:?}", blocks.skipped);
 }

@@ -47,11 +47,9 @@ pub struct Schema {
 impl Schema {
     pub fn field(&self, type_name: &str, number: u32) -> Option<&'static FieldInfo> {
         let i = self.types.binary_search_by(|t| t.name.cmp(type_name)).ok()?;
-        let fields = self.types[i].fields;
-        fields
-            .binary_search_by(|f| f.number.cmp(&number))
-            .ok()
-            .map(|j| &fields[j])
+        let fields = self.types.get(i)?.fields;
+        let j = fields.binary_search_by(|f| f.number.cmp(&number)).ok()?;
+        fields.get(j)
     }
 }
 

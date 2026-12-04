@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 use rusqlite::{Connection, params};
+use std::fmt::Write as _;
 
 const SESSIONS_TABLE: &str = "
 CREATE TABLE sessions (
@@ -69,7 +70,7 @@ pub fn create_session_hermes_db(db_path: &str) -> Connection {
 }
 
 /// Options of [`seed_session`]; `None` fields take the original defaults.
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 pub struct SessionOptions<'a> {
     pub parent: Option<&'a str>,
     pub source: Option<&'a str>,
@@ -97,6 +98,7 @@ pub fn seed_session(db: &Connection, id: &str, options: SessionOptions<'_>) {
 }
 
 /// Options of [`insert_message`]; `tool_calls` is the stored JSON text.
+#[derive(Clone, Copy)]
 pub struct MessageOptions<'a> {
     pub session_id: &'a str,
     pub role: &'a str,
@@ -156,7 +158,9 @@ pub fn quote(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if u32::from(c) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", u32::from(c));
+            }
             c => out.push(c),
         }
     }
@@ -213,7 +217,7 @@ pub fn at(iso: &str) -> f64 {
 }
 
 /// One session-mode session row.
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 pub struct SessionRow<'a> {
     pub id: &'a str,
     pub parent: Option<&'a str>,

@@ -45,68 +45,72 @@ const SKILLS_LEAF: &str = "updated_skills_context.available_skills.";
 
 pub fn collapse_deltas(nodes: &[NamedNode]) -> Vec<CollapsedNode> {
     let mut out = Vec::new();
-    let mut i = 0;
-    while i < nodes.len() {
-        let node = &nodes[i];
+    let mut rest = nodes;
+    while let Some(node) = rest.first() {
         if let Some(kind) = &node.message_kind
             && GROUPED_KINDS.contains(&kind.as_str())
         {
-            let end = group_end(nodes, i);
-            out.push(collapse_group(&nodes[i..end]));
-            i = end;
+            let (group, tail) = rest.split_at_checked(group_len(rest)).unwrap_or((rest, &[]));
+            out.push(collapse_group(group));
+            rest = tail;
             continue;
         }
-        let end = if node.message_kind.is_some() {
-            same_field_run_end(nodes, i)
+        let len = if node.message_kind.is_some() {
+            same_field_run_len(rest)
         } else {
-            i + 1
+            1
         };
-        if end > i + 1 {
-            let mut merged = CollapsedNode::from_named(nodes[end - 1].clone());
-            merged.merged_count = Some(end - i);
+        let (run, tail) = rest.split_at_checked(len).unwrap_or((rest, &[]));
+        if let [_, .., last] = run {
+            let mut merged = CollapsedNode::from_named(last.clone());
+            merged.merged_count = Some(run.len());
             out.push(merged);
         } else {
             out.push(CollapsedNode::from_named(node.clone()));
         }
-        i = end;
+        rest = tail;
     }
     out
 }
 
-/// End (exclusive) of a contiguous run sharing `message_kind` and (if present) `tool_call_id`.
-fn group_end(nodes: &[NamedNode], start: usize) -> usize {
-    let kind = &nodes[start].message_kind;
+/// Length of the leading contiguous run sharing `message_kind` and (if present) `tool_call_id`.
+fn group_len(nodes: &[NamedNode]) -> usize {
+    let Some(first) = nodes.first() else { return 0 };
+    let kind = &first.message_kind;
     let id_path = format!("messages.{}.tool_call_id", kind.as_deref().unwrap_or("undefined"));
     let mut tool_call_id: Option<&str> = None;
-    let mut i = start;
-    while i < nodes.len() && &nodes[i].message_kind == kind {
-        if nodes[i].node.field_path == id_path {
-            let id = nodes[i].node.value.as_str();
+    let mut len = 0;
+    for node in nodes {
+        if &node.message_kind != kind {
+            break;
+        }
+        if node.node.field_path == id_path {
+            let id = node.node.value.as_str();
             if tool_call_id.is_some_and(|t| t != id) {
                 break;
             }
             tool_call_id = Some(id);
         }
-        i += 1;
+        len += 1;
     }
-    i
+    len
 }
 
-/// End (exclusive) of a contiguous run sharing both `message_kind` and `field_path`.
-fn same_field_run_end(nodes: &[NamedNode], start: usize) -> usize {
-    let first = &nodes[start];
-    let mut i = start + 1;
-    while i < nodes.len()
-        && nodes[i].message_kind == first.message_kind
-        && nodes[i].node.field_path == first.node.field_path
-    {
-        i += 1;
-    }
-    i
+/// Length of the leading contiguous run sharing both `message_kind` and `field_path`.
+fn same_field_run_len(nodes: &[NamedNode]) -> usize {
+    let Some(first) = nodes.first() else { return 0 };
+    1 + nodes
+        .iter()
+        .skip(1)
+        .take_while(|n| n.message_kind == first.message_kind && n.node.field_path == first.node.field_path)
+        .count()
 }
 
 fn collapse_group(group: &[NamedNode]) -> CollapsedNode {
-    let kind = group[0].message_kind.clone().unwrap_or_default();
+    let Some(head) = group.first() else {
+        return CollapsedNode::default();
+    };
+    let kind = head.message_kind.clone().unwrap_or_default();
     let prefix = format!("messages.{kind}.");
     let mut fields = Object::new();
     let mut skill_nodes: Vec<&NamedNode> = Vec::new();
@@ -126,7 +130,7 @@ fn collapse_group(group: &[NamedNode]) -> CollapsedNode {
     }
     let skills = collapse_skills(&skill_nodes);
 
-    let mut first = group[0].clone();
+    let mut first = head.clone();
     first.node.field_path = format!("messages.{kind}");
     first.node.value = summarize_collapsed_node(&fields, &skills);
     if let Some(tool) = group.iter().find_map(|n| n.tool.clone()) {
@@ -184,11 +188,12 @@ fn collapse_skills(nodes: &[&NamedNode]) -> Vec<Object> {
     let mut current: Option<Object> = None;
     for node in nodes {
         let path = &node.node.field_path;
-        let idx = path.rfind(SKILLS_LEAF).expect("skills leaf");
-        let leaf = &path[idx + SKILLS_LEAF.len()..];
+        let Some((_, leaf)) = path.rsplit_once(SKILLS_LEAF) else {
+            continue;
+        };
         if leaf == "path" {
-            if current.as_ref().is_some_and(|c| c.contains_key("path")) {
-                skills.push(current.take().expect("current"));
+            if let Some(done) = current.take_if(|c| c.contains_key("path")) {
+                skills.push(done);
             }
             current
                 .get_or_insert_with(Object::new)

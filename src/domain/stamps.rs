@@ -16,32 +16,33 @@ use crate::js::string::js_trim;
 pub fn parse_stamp_utc(stamp: &str) -> Option<f64> {
     let s = js_trim(stamp).as_bytes();
     let digit = |i: usize| s.get(i).is_some_and(u8::is_ascii_digit);
+    let byte_is = |i: usize, expected: u8| s.get(i) == Some(&expected);
     let shape = s.len() >= 19
         && (0..4).all(digit)
-        && s[4] == b'-'
+        && byte_is(4, b'-')
         && digit(5)
         && digit(6)
-        && s[7] == b'-'
+        && byte_is(7, b'-')
         && digit(8)
         && digit(9)
-        && (s[10] == b'T' || s[10] == b' ')
+        && (byte_is(10, b'T') || byte_is(10, b' '))
         && digit(11)
         && digit(12)
-        && s[13] == b':'
+        && byte_is(13, b':')
         && digit(14)
         && digit(15)
-        && s[16] == b':'
+        && byte_is(16, b':')
         && digit(17)
         && digit(18);
     if !shape {
         return None;
     }
-    let fraction = if s.len() == 19 {
-        ""
-    } else if s[19] == b'.' && s.len() > 20 && s[20..].iter().all(u8::is_ascii_digit) {
-        std::str::from_utf8(&s[20..]).ok()?
-    } else {
-        return None;
+    let fraction = match s.get(19..) {
+        None | Some([]) => "",
+        Some([b'.', rest @ ..]) if !rest.is_empty() && rest.iter().all(u8::is_ascii_digit) => {
+            std::str::from_utf8(rest).ok()?
+        }
+        Some(_) => return None,
     };
     let mut millis: String = fraction.chars().take(3).collect();
     while millis.len() < 3 {
@@ -49,33 +50,38 @@ pub fn parse_stamp_utc(stamp: &str) -> Option<f64> {
     }
     let text = format!(
         "{}T{}.{}Z",
-        std::str::from_utf8(&s[..10]).ok()?,
-        std::str::from_utf8(&s[11..19]).ok()?,
+        std::str::from_utf8(s.get(..10)?).ok()?,
+        std::str::from_utf8(s.get(11..19)?).ok()?,
         millis
     );
     let epoch = date::parse(&text);
     if epoch.is_nan() { None } else { Some(epoch) }
 }
 
+/// Whether `b[range]` exists and holds only ASCII digits.
+fn all_digits(b: &[u8], range: std::ops::Range<usize>) -> bool {
+    b.get(range).is_some_and(|part| part.iter().all(u8::is_ascii_digit))
+}
+
 fn is_date_only(b: &[u8]) -> bool {
     b.len() == 10
-        && b[..4].iter().all(u8::is_ascii_digit)
-        && b[4] == b'-'
-        && b[5..7].iter().all(u8::is_ascii_digit)
-        && b[7] == b'-'
-        && b[8..10].iter().all(u8::is_ascii_digit)
+        && all_digits(b, 0..4)
+        && b.get(4) == Some(&b'-')
+        && all_digits(b, 5..7)
+        && b.get(7) == Some(&b'-')
+        && all_digits(b, 8..10)
 }
 
 fn has_zone_suffix(value: &str) -> bool {
-    let b = value.as_bytes();
     if value.ends_with('Z') {
         return true;
     }
-    let n = b.len();
-    let digits = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
+    let b = value.as_bytes();
+    let tail = |width: usize| b.len().checked_sub(width).and_then(|start| b.get(start..));
+    let digits = |part: &[&u8]| part.iter().all(|c| c.is_ascii_digit());
     // [+-]\d{2}:?\d{2}$
-    (n >= 6 && (b[n - 6] == b'+' || b[n - 6] == b'-') && digits(n - 5..n - 3) && b[n - 3] == b':' && digits(n - 2..n))
-        || (n >= 5 && (b[n - 5] == b'+' || b[n - 5] == b'-') && digits(n - 4..n))
+    matches!(tail(6), Some([b'+' | b'-', h1, h2, b':', m1, m2]) if digits(&[h1, h2, m1, m2]))
+        || matches!(tail(5), Some([b'+' | b'-', h1, h2, m1, m2]) if digits(&[h1, h2, m1, m2]))
 }
 
 /// Parse a `--since` value (ISO-8601 date or datetime) as UTC epoch

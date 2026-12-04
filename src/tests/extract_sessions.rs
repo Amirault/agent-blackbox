@@ -211,9 +211,9 @@ fn fresh_out_dir_writes_one_chronological_file_per_conversation() {
     // Then — accounting
     assert_eq!(summary.enumerated, 3);
     assert_eq!(sorted(written_ids(&summary)), owned(&["c1", "c2", "c3"]));
-    assert!(summary.unchanged.is_empty());
-    assert!(summary.untouched.is_empty());
-    assert!(summary.warnings.is_empty());
+    assert_eq!(summary.unchanged.len(), 0, "{:?}", summary.unchanged);
+    assert_eq!(summary.untouched.len(), 0, "{:?}", summary.untouched);
+    assert_eq!(summary.warnings.len(), 0, "{:?}", summary.warnings);
 
     // one file per conversation, in the sessions/ subdir
     assert_eq!(
@@ -238,7 +238,9 @@ fn fresh_out_dir_writes_one_chronological_file_per_conversation() {
     let mut sorted_ts = ts.clone();
     sorted_ts.sort_unstable();
     assert_eq!(sorted_ts, ts);
-    let expected_seq: Vec<f64> = (1..=c1.events.len()).map(|i| i as f64).collect();
+    let expected_seq: Vec<f64> = (1..=c1.events.len())
+        .map(|i| u32::try_from(i).map(f64::from).expect("small seq"))
+        .collect();
     assert_eq!(seqs(&c1.events), expected_seq);
     for e in &c1.events {
         assert_eq!(e.get_str("conversation_id"), Some("c1"));
@@ -262,9 +264,9 @@ fn rerun_without_store_changes_rewrites_nothing_and_reports_all_unchanged() {
     let summary = run(&s.out_dir, &reader, options());
 
     // Then — no gather, no write, byte-identical files
-    assert!(summary.written.is_empty());
+    assert_eq!(summary.written.len(), 0, "{:?}", summary.written);
     assert_eq!(sorted(summary.unchanged.clone()), owned(&["c1", "c2", "c3"]));
-    assert!(summary.untouched.is_empty());
+    assert_eq!(summary.untouched.len(), 0, "{:?}", summary.untouched);
     assert_eq!(snapshot_sessions_dir(&sessions_dir_of(&s.out_dir)), before);
 }
 
@@ -365,7 +367,7 @@ fn conversation_filter_force_rewrites_only_that_conversation() {
     // stamp; the other stored files are kept untouched, never GC'd
     assert_eq!(summary.enumerated, 1);
     assert_eq!(written_ids(&summary), owned(&["c2"]));
-    assert!(summary.unchanged.is_empty());
+    assert_eq!(summary.unchanged.len(), 0, "{:?}", summary.unchanged);
     let untouched: Vec<String> = summary
         .untouched
         .iter()
@@ -507,8 +509,8 @@ fn foreign_source_file_for_a_conversation_this_source_does_not_hold_is_left_unto
 
     // Then
     assert_eq!(sorted(written_ids(&summary)), owned(&["c1", "c2", "c3"]));
-    assert!(summary.untouched.is_empty());
-    assert!(summary.warnings.is_empty());
+    assert_eq!(summary.untouched.len(), 0, "{:?}", summary.untouched);
+    assert_eq!(summary.warnings.len(), 0, "{:?}", summary.warnings);
     assert_eq!(
         fs::read_to_string(&other_path).expect("read"),
         format!("{other_header}\n")
@@ -642,7 +644,7 @@ fn grep_matches_unchanged_sessions_against_their_stored_file() {
     );
 
     // Then
-    assert!(summary.written.is_empty());
+    assert_eq!(summary.written.len(), 0, "{:?}", summary.written);
     assert_eq!(summary.unchanged, owned(&["c2"]));
     assert_eq!(sorted(summary.unmatched.clone()), owned(&["c1", "c3"]));
 }
@@ -673,6 +675,6 @@ fn grep_kinds_limit_the_match_to_events_of_those_kinds() {
     );
 
     // Then
-    assert!(in_prompts.written.is_empty());
+    assert_eq!(in_prompts.written.len(), 0, "{:?}", in_prompts.written);
     assert_eq!(written_ids(&in_commands), owned(&["c1"]));
 }

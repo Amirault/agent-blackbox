@@ -29,7 +29,7 @@ pub struct OzProcess;
 
 impl OzCommand for OzProcess {
     fn output(&self, args: &[&str]) -> Result<String, ReadError> {
-        let action = format!("oz {}", args[..args.len().min(3)].join(" "));
+        let action = format!("oz {}", args.get(..args.len().min(3)).unwrap_or(args).join(" "));
         let output = Command::new("oz")
             .args(args)
             .output()
@@ -76,7 +76,7 @@ impl<C: OzCommand> OzRuns<C> {
     }
 
     fn get_json(&self, args: &[&str]) -> Result<Object, ReadError> {
-        let action = format!("oz {}", args[..3].join(" "));
+        let action = format!("oz {}", args.get(..3).unwrap_or(args).join(" "));
         let text = self.command.output(args)?;
         match json::parse(&text) {
             Ok(Value::Object(object)) => Ok(object),

@@ -130,7 +130,7 @@ fn task_blob_with_description_dependencies_summary_yields_agent_messages_with_se
     let result = read_tasks(&readable(&db_path), &ids()).expect("read");
 
     // Then
-    assert!(result.skipped.is_empty());
+    assert_eq!(result.skipped.len(), 0, "{:?}", result.skipped);
     let drafts = &result.drafts;
     let contents: Vec<&str> = drafts.iter().map(|d| d.content.as_str()).collect();
     assert_eq!(contents, vec!["Task title", "parent-task-id", "command output"]);
@@ -320,7 +320,7 @@ fn empty_task_blob_is_skipped_and_the_run_continues() {
     let result = read_tasks(&readable(&db_path), &ids()).expect("read");
 
     // Then
-    assert!(result.drafts.is_empty());
+    assert_eq!(result.drafts.len(), 0, "{:?}", result.drafts);
     assert_eq!(result.skipped.len(), 1);
     assert_eq!(result.skipped[0].table, "agent_tasks");
     assert_eq!(result.skipped[0].reason, "empty task");
@@ -335,6 +335,6 @@ fn no_conversation_ids_return_empty_results() {
     let result = read_tasks(&readable(&db_path), &[]).expect("read");
 
     // Then
-    assert!(result.drafts.is_empty());
-    assert!(result.skipped.is_empty());
+    assert_eq!(result.drafts.len(), 0, "{:?}", result.drafts);
+    assert_eq!(result.skipped.len(), 0, "{:?}", result.skipped);
 }

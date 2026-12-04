@@ -1,5 +1,7 @@
 //! `Buffer` behaviours: base64 decoding and SHA-1 digests.
 
+use std::fmt::Write as _;
+
 fn base64_value(c: u8) -> Option<u32> {
     match c {
         b'A'..=b'Z' => Some(u32::from(c - b'A')),
@@ -27,38 +29,52 @@ pub fn base64_decode(text: &str) -> Vec<u8> {
         bits += 6;
         if bits >= 8 {
             bits -= 8;
-            out.push((acc >> bits) as u8);
+            // `acc` keeps fewer than 8 pending bits past the shift: the low byte is the whole value.
+            let [.., byte] = (acc >> bits).to_be_bytes();
+            out.push(byte);
             acc &= (1 << bits) - 1;
         }
     }
     out
 }
 
+/// SHA-1 message schedule of one 64-byte block.
+fn message_schedule(block: &[u8]) -> [u32; 80] {
+    let mut w = [0u32; 80];
+    let (words, _) = block.as_chunks::<4>();
+    for (slot, word) in w.iter_mut().zip(words) {
+        *slot = u32::from_be_bytes(*word);
+    }
+    for i in 16..80 {
+        let back = |distance: usize| w.get(i - distance).copied().unwrap_or(0);
+        let next = (back(3) ^ back(8) ^ back(14) ^ back(16)).rotate_left(1);
+        if let Some(slot) = w.get_mut(i) {
+            *slot = next;
+        }
+    }
+    w
+}
+
 /// SHA-1 digest (`crypto.createHash("sha1")`), as lowercase hex.
+#[allow(clippy::many_single_char_names)] // a..e, f, k, h, w follow the FIPS 180-4 SHA-1 notation
 pub fn sha1_hex(data: &[u8]) -> String {
-    let mut h: [u32; 5] = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0];
+    let mut h: [u32; 5] = [0x6745_2301, 0xEFCD_AB89, 0x98BA_DCFE, 0x1032_5476, 0xC3D2_E1F0];
     let mut message = data.to_vec();
-    let bit_len = (data.len() as u64).wrapping_mul(8);
+    let bit_len = u64::try_from(data.len()).unwrap_or(u64::MAX).wrapping_mul(8);
     message.push(0x80);
     while message.len() % 64 != 56 {
         message.push(0);
     }
     message.extend_from_slice(&bit_len.to_be_bytes());
     for chunk in message.chunks(64) {
-        let mut w = [0u32; 80];
-        for (i, word) in chunk.chunks(4).enumerate() {
-            w[i] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
-        }
-        for i in 16..80 {
-            w[i] = (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]).rotate_left(1);
-        }
+        let w = message_schedule(chunk);
         let [mut a, mut b, mut c, mut d, mut e] = h;
         for (i, &wi) in w.iter().enumerate() {
             let (f, k) = match i {
-                0..=19 => ((b & c) | (!b & d), 0x5A827999),
-                20..=39 => (b ^ c ^ d, 0x6ED9EBA1),
-                40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1BBCDC),
-                _ => (b ^ c ^ d, 0xCA62C1D6),
+                0..=19 => ((b & c) | (!b & d), 0x5A82_7999),
+                20..=39 => (b ^ c ^ d, 0x6ED9_EBA1),
+                40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1B_BCDC),
+                _ => (b ^ c ^ d, 0xCA62_C1D6),
             };
             let temp = a
                 .rotate_left(5)
@@ -76,7 +92,10 @@ pub fn sha1_hex(data: &[u8]) -> String {
             *slot = slot.wrapping_add(v);
         }
     }
-    h.iter().map(|v| format!("{v:08x}")).collect()
+    h.iter().fold(String::with_capacity(40), |mut out, v| {
+        let _ = write!(out, "{v:08x}");
+        out
+    })
 }
 
 #[cfg(test)]
@@ -85,7 +104,12 @@ mod tests {
 
     #[test]
     fn decodes_like_node() {
-        let hex = |b: Vec<u8>| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
+        let hex = |b: Vec<u8>| {
+            b.iter().fold(String::new(), |mut out, x| {
+                let _ = write!(out, "{x:02x}");
+                out
+            })
+        };
         assert_eq!(hex(base64_decode("QUJD")), "414243");
         assert_eq!(hex(base64_decode("QUJDRA=")), "41424344");
         assert_eq!(hex(base64_decode("QU=DREVG")), "41");
