@@ -14,6 +14,8 @@
 #   <sub-store>/sessions/). An explicit --out wins.
 # - Set AGENT_BLACKBOX_CARGO_RUNNER (e.g. "mise exec rust@1.99.1 --") to run cargo through a
 #   version manager, or AGENT_BLACKBOX_BIN to use a prebuilt binary.
+# shellcheck disable=SC2310 # needs_build and run are tested on purpose (if / ||): a stale binary
+#                           # or a failed build is handled right there, not by set -e.
 set -euo pipefail
 
 # Resolve symlinks (bash 3.2 compatible) so `ln -s .../capture.sh ~/bin/cap` works.
@@ -52,8 +54,10 @@ needs_build() {
   [[ -n "${AGENT_BLACKBOX_BIN:-}" ]] && return 1
   [[ ! -x "${BIN}" ]] && return 0
   # Rebuild when a source changed since the last build (e.g. after a git pull).
-  [[ -n "$(find "${TOOL_DIR}/src" "${TOOL_DIR}/Cargo.toml" "${TOOL_DIR}/Cargo.lock" \
-    -newer "${BIN}" -print -quit 2>/dev/null)" ]]
+  local changed
+  changed="$(find "${TOOL_DIR}/src" "${TOOL_DIR}/Cargo.toml" "${TOOL_DIR}/Cargo.lock" \
+    -newer "${BIN}" -print -quit 2>/dev/null || true)"
+  [[ -n "${changed}" ]]
 }
 if needs_build; then
   if [[ ${#RUNNER[@]} -eq 0 ]] && ! command -v cargo >/dev/null 2>&1; then
