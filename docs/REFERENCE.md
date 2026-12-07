@@ -41,6 +41,9 @@ It is schema-less where a source schema is opaque (notably Warp's protobuf
      inputs are stamped at the observation's `startTime`, outputs
      (`agent_message`, `tool_result`) at its `endTime` (else `startTime`), and
      `meta.session_source` is the `agent` named in the trace root's metadata.
+     A `GENERATION` carries `meta.model` and `meta.usage` (its `usageDetails`,
+     e.g. `input`, `output`, `cache_read_input_tokens`) when Langfuse recorded
+     them; one with usage but no text is an `agent_message` with empty content.
    - Oz: every message of the conversation's steps (nested steps included, in
      `timestamp` order) → a user `text` is the `query`, an assistant `text` an
      `agent_message`, an assistant `action` a `command` when it is

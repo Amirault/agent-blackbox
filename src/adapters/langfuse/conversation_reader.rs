@@ -366,7 +366,7 @@ fn drafts_from_observations(
             .collect();
 
         let mut event = |ts: &str, role: Role, kind: EventKind, content: Option<String>, extra: &Object| {
-            let Some(content) = content.filter(|c| !c.is_empty()) else {
+            let Some(content) = content.filter(|c| !c.is_empty() || extra.contains_key("usage")) else {
                 return;
             };
             let mut event_meta = meta.clone();
@@ -395,13 +395,14 @@ fn drafts_from_observations(
             continue;
         }
         if kind == Some("GENERATION") {
-            event(
-                &ended,
-                Role::Assistant,
-                EventKind::AgentMessage,
-                text_of(observation.get("output")),
-                &none,
-            );
+            let usage = usage_of(observation);
+            let text = text_of(observation.get("output"));
+            let content = if usage.contains_key("usage") {
+                Some(text.unwrap_or_default())
+            } else {
+                text
+            };
+            event(&ended, Role::Assistant, EventKind::AgentMessage, content, &usage);
             continue;
         }
         if !kind.is_some_and(|k| TOOL_TYPES.contains(&k)) {
@@ -427,6 +428,23 @@ fn drafts_from_observations(
         );
     }
     Ok(drafts)
+}
+
+/// The `model` and `usage` (its `usageDetails`) of a `GENERATION`, each only
+/// when Langfuse recorded it: a generation with usage is kept even without text.
+fn usage_of(observation: &Object) -> Object {
+    let mut usage = Object::new();
+    if let Some(model) = observation.get_str("model").filter(|m| !m.is_empty()) {
+        usage.insert("model", model);
+    }
+    if let Some(details) = observation
+        .get("usageDetails")
+        .and_then(Value::as_object)
+        .filter(|d| !d.is_empty())
+    {
+        usage.insert("usage", Value::from(details.clone()));
+    }
+    usage
 }
 
 /// The agent each trace names in its metadata (`agent` on the trace's root observation).

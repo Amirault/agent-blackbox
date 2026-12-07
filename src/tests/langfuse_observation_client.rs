@@ -20,7 +20,7 @@ use crate::domain::source_errors::ReadError;
 use crate::js::{Value, path};
 
 const MISSING_CREDENTIALS: &str = "Langfuse credentials missing — set LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY (LANGFUSE_HOST defaults to https://cloud.langfuse.com) in the env, ~/.config/langfuse/capture.env, or --langfuse-env";
-const CONTENT_FIELDS: &str = "core,basic,io,metadata,trace_context";
+const CONTENT_FIELDS: &str = "core,basic,io,metadata,trace_context,model,usage";
 
 fn write_env_file(file_path: &str, lines: &[&str]) -> String {
     std::fs::create_dir_all(path::dirname(file_path)).expect("mkdir");

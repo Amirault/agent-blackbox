@@ -329,3 +329,65 @@ fn observations_without_prompt_answer_or_tool_payload_produce_no_event() {
     let ids: Vec<Option<&str>> = drafts.iter().map(|d| meta_str(d, "observation_id")).collect();
     assert_eq!(ids, vec![Some("terminal")]);
 }
+
+fn usage_details() -> Value {
+    let mut usage = Object::new();
+    usage.insert("input", 7174.0);
+    usage.insert("output", 8747.0);
+    usage.insert("cache_read_input_tokens", 29056.0);
+    Value::from(usage)
+}
+
+#[test]
+fn generation_records_its_model_and_usage_details() {
+    // Given
+    let reader = create_reader(vec![generation(
+        "I'll start by running the spec marker.",
+        &[
+            ("id", s("gen-1")),
+            ("model", s("umans-deepseek-v4.1-flash-1017")),
+            ("usageDetails", usage_details()),
+        ],
+    )]);
+
+    // When
+    let drafts = read(&reader);
+
+    // Then
+    assert_eq!(meta_str(&drafts[0], "model"), Some("umans-deepseek-v4.1-flash-1017"));
+    assert_eq!(drafts[0].meta.get("usage"), Some(&usage_details()));
+}
+
+#[test]
+fn generation_without_text_but_with_usage_is_an_empty_agent_message() {
+    // Given
+    let reader = create_reader(vec![with(
+        generation("", &[("id", s("gen-tool-use"))]),
+        &[("output", Value::Null), ("usageDetails", usage_details())],
+    )]);
+
+    // When
+    let drafts = read(&reader);
+
+    // Then
+    let messages: Vec<(Option<&str>, &str)> = drafts
+        .iter()
+        .map(|d| (meta_str(d, "observation_id"), d.content.as_str()))
+        .collect();
+    assert_eq!(messages, vec![(Some("gen-tool-use"), "")]);
+}
+
+#[test]
+fn generation_without_usage_details_records_no_usage() {
+    // Given
+    let reader = create_reader(vec![generation(
+        "done",
+        &[("id", s("gen-1")), ("usageDetails", Value::from(Object::new()))],
+    )]);
+
+    // When
+    let drafts = read(&reader);
+
+    // Then
+    assert!(!drafts[0].meta.contains_key("usage"));
+}
