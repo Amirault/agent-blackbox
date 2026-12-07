@@ -4,7 +4,23 @@ All notable changes to agent-blackbox. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [0.5.1] — 2026-12-04
+## [0.6.0] — 2026-12-07
+
+### Changed
+
+- Langfuse reads several times faster: a `--since` window is listed as time
+  slices in parallel over one kept-alive connection, and a first export takes
+  the content of the window's traces from one pass instead of one request per
+  trace. A real 30-day export went from 33 min to 5.4 min; one day from 170 s
+  to 40 s.
+
+### Fixed
+
+- Langfuse: an observation the API returned twice while paging is exported
+  once (a real 30-day export held 3,266 such duplicated events). Observation
+  ids repeat across traces, so a duplicate is the same trace and id.
+
+ — 2026-12-04
 
 ### Changed
 
