@@ -4,6 +4,22 @@ All notable changes to agent-blackbox. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] — 2026-12-07
+
+### Added
+
+- Langfuse: a `GENERATION` writes its `model` and `usage` (its
+  `usageDetails`: `input`, `output`, `cache_read_input_tokens`, …) into the
+  event meta, so a session's tokens and cost can be counted. A generation with
+  usage but no text (a tool-use turn) is an `agent_message` with empty
+  content; usage that counts no token makes no event.
+
+### Fixed
+
+- A session stored before 0.7.0 merges with its fresh read instead of keeping
+  each generation twice. Its usage arrives only when it is read again: re-export
+  it with `--conversation <id>` (an unchanged session is otherwise skipped).
+
 ## [0.6.0] — 2026-12-07
 
 ### Changed
