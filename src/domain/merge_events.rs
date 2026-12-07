@@ -10,6 +10,8 @@ use crate::js::{Object, Value};
 /// Merge-only aggregation metadata can change when the same task is re-read.
 const VOLATILE_META_KEYS: [&str; 2] = ["merged_count", "repeat"];
 const SOURCE_SURROGATE_META_KEYS: [&str; 4] = ["block_id", "exchange_id", "task_event_index", "task_id"];
+/// Meta a generation gained in 0.7.0: legacy stored files lack it.
+const USAGE_META_KEYS: [&str; 2] = ["model", "usage"];
 
 #[derive(Clone, Copy, PartialEq)]
 enum KeyMode {
@@ -32,7 +34,9 @@ fn event_key(event: &EventRecord, mode: KeyMode) -> String {
             meta.iter()
                 .filter(|(key, _)| {
                     !VOLATILE_META_KEYS.contains(&key.as_str())
-                        && (mode == KeyMode::Strong || !SOURCE_SURROGATE_META_KEYS.contains(&key.as_str()))
+                        && (mode == KeyMode::Strong
+                            || !(SOURCE_SURROGATE_META_KEYS.contains(&key.as_str())
+                                || USAGE_META_KEYS.contains(&key.as_str())))
                 })
                 .collect()
         })

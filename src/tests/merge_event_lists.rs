@@ -189,3 +189,30 @@ fn interleaving_unsorted_inputs_produce_chronological_output() {
     assert_eq!(strs(&merged, "content"), vec!["a", "b", "c"]);
     assert_eq!(seqs(&merged), vec![1.0, 2.0, 3.0]);
 }
+
+#[test]
+fn generation_stored_before_usage_was_exported_merges_with_its_fresh_read_carrying_usage() {
+    // Given
+    let stored = vec![agent_message(
+        "2026-12-02T13:25:38.499Z",
+        "I'll start by running the spec marker.",
+        meta(&[("observation_id", Value::from("gen-1"))]),
+    )];
+    let fresh_meta = meta(&[
+        ("observation_id", Value::from("gen-1")),
+        ("model", Value::from("umans-deepseek-v4.1-flash-1017")),
+        ("usage", Value::from(meta(&[("input", Value::from(7174.0))]))),
+    ]);
+    let fresh = vec![agent_message(
+        "2026-12-02T13:25:38.499Z",
+        "I'll start by running the spec marker.",
+        fresh_meta.clone(),
+    )];
+
+    // When
+    let merged = merge_event_lists(&stored, &fresh);
+
+    // Then
+    assert_eq!(merged.len(), 1);
+    assert_eq!(merged[0].get("meta"), Some(&Value::from(fresh_meta)));
+}
