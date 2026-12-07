@@ -218,7 +218,7 @@ Measured on one developer's real stores (Apple silicon laptop, release build, `/
 | Claude Code, re-run, nothing changed | same | 0.8 s | 21 MB |
 | Warp, first export | 626 MB database → 514 conversations, 93,721 events | 14 s | 2.5 GB |
 | Warp, re-run, nothing changed | same | 2.4 s | 590 MB |
-| Langfuse Cloud, one day (`--since`) | 268 sessions, 22,510 events | 3 min (network-bound) | — |
+| Langfuse Cloud, 30 days (`--since`) | 3,805 sessions, 232,292 events | 5.4 min (network-bound) | 2.4 GB |
 
 A first export holds the changed conversations in memory until it writes them; later runs only
 read what changed. Warp runs include SQLite's read-only `VACUUM INTO` snapshot. The release binary

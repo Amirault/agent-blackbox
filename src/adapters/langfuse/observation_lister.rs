@@ -19,6 +19,8 @@ pub type LangfuseObservation = Object;
 pub struct ObservationQuery {
     /// ISO-8601: only observations started at/after it (none: the whole project).
     pub from_start_time: Option<String>,
+    /// ISO-8601: only observations started before it (none: up to now).
+    pub to_start_time: Option<String>,
     /// Only the observations carrying this session: the root of each of its traces.
     pub session_id: Option<String>,
     /// Only the observations of this trace.

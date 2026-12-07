@@ -466,9 +466,13 @@ Given/When/Then.
   but still active after `--until` is left out.
 - **Warp's first export needs the network** once, to fetch the protos (≈ 180 KB);
   without it, field paths stay numbered for that run.
-- **Langfuse is as fast as its API.** Each request can take several seconds;
-  changed sessions are fetched 8 at a time, and a narrow `--since` keeps the
-  first pass short. Later runs only fetch what changed.
+- **Langfuse is as fast as its API.** Each request can take seconds and the
+  endpoint pages one cursor after the other, so a `--since` window is read as
+  up to 256 time slices, 8 at a time, over one kept-alive connection. When the
+  changed conversations hold more traces than twice the window's pages (a
+  first export), their content comes from one content pass over the window;
+  otherwise (a re-run with few changes) trace by trace. A trace started before
+  `--since`, and each session's older traces, are still read alone.
 - **Langfuse stamps with `--since`** cover the observations the windowed pass
   sees: a later update to an observation started before the cutoff, with no
   newer change in the window, stays stale in the file until a run without

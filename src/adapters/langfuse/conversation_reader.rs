@@ -22,6 +22,13 @@ const SHELL_TOOLS: [&str; 3] = ["terminal", "run_shell_command", "Bash"];
 
 /// Sessions fetched at once: the API answers slowly, the CPU work is small.
 const REQUESTS_IN_FLIGHT: usize = 8;
+/// Observations per page of the v2 endpoint (`limit`).
+const PAGE_SIZE: usize = 1000;
+/// A content page costs about this many trace requests (bodies are larger).
+const CONTENT_PAGE_COST: usize = 2;
+
+/// The observations of the traces read whole by the content pass, by trace id.
+type TraceContent = HashMap<String, Vec<LangfuseObservation>>;
 
 pub struct LangfuseConversationReader<C: LangfuseObservationLister> {
     client: C,
@@ -61,9 +68,18 @@ impl<C: LangfuseObservationLister> LangfuseConversationReader<C> {
         Ok(roots)
     }
 
-    fn gather_group(&self, group: &ConversationGroup, windowed: bool) -> Result<SessionGather, ReadError> {
+    fn gather_group(
+        &self,
+        group: &ConversationGroup,
+        windowed: bool,
+        content: Option<&TraceContent>,
+    ) -> Result<SessionGather, ReadError> {
         let mut observations = Vec::new();
         for trace_id in self.trace_ids_of(group, windowed)? {
+            if let Some(read) = content.and_then(|c| c.get(&trace_id)) {
+                observations.extend(read.iter().cloned());
+                continue;
+            }
             observations.extend(self.client.list_observations(&ObservationQuery {
                 trace_id: Some(trace_id),
                 ..Default::default()
@@ -141,6 +157,7 @@ impl<C: LangfuseObservationLister + Sync> SessionReader for LangfuseConversation
                 ..Default::default()
             },
         };
+        let mut activity_len = 0;
         let mut groups = if let Some(conversation) = &options.conversation {
             let activity = self.activity_of_one(conversation)?;
             let mut groups = group_by_conversation(&activity)?;
@@ -154,6 +171,7 @@ impl<C: LangfuseObservationLister + Sync> SessionReader for LangfuseConversation
             groups
         } else {
             let mut activity = self.client.list_activity(&query)?;
+            activity_len = activity.len();
             if cutoff.is_some() {
                 let roots = self.session_roots_of_cut_traces(&activity)?;
                 activity.extend(roots);
@@ -168,7 +186,14 @@ impl<C: LangfuseObservationLister + Sync> SessionReader for LangfuseConversation
         });
         let windowed = cutoff.is_some() && options.conversation.is_none();
         let changed: Vec<&ConversationGroup> = groups.iter().filter(|g| should_gather(&g.info, options)).collect();
-        let gathered = parallel_map_with(REQUESTS_IN_FLIGHT, &changed, |group| self.gather_group(group, windowed));
+        let content = if options.conversation.is_none() && content_pass_pays_off(&changed, activity_len) {
+            Some(complete_traces(self.client.list_observations(&query)?, &changed))
+        } else {
+            None
+        };
+        let gathered = parallel_map_with(REQUESTS_IN_FLIGHT, &changed, |group| {
+            self.gather_group(group, windowed, content.as_ref())
+        });
         let mut reads = OrderedMap::new();
         for (group, gather) in changed.iter().zip(gathered) {
             reads.insert(group.info.conversation_id.clone(), gather?);
@@ -198,6 +223,42 @@ fn trace_id(o: &Object) -> Option<&str> {
 
 fn trace_ids_in<'a>(observations: impl Iterator<Item = &'a LangfuseObservation>) -> impl Iterator<Item = &'a str> {
     observations.filter_map(trace_id)
+}
+
+/// One content listing of the window (its pages, each worth a few trace
+/// requests) against one request per trace of the changed conversations: a
+/// first export reads the window once, a re-run with few changes goes trace by
+/// trace.
+fn content_pass_pays_off(changed: &[&ConversationGroup], activity_len: usize) -> bool {
+    let trace_requests: usize = changed.iter().map(|g| g.trace_ids.len()).sum();
+    let pages = activity_len.div_ceil(PAGE_SIZE).max(1);
+    trace_requests > pages * CONTENT_PAGE_COST
+}
+
+/// The window's observations of the changed conversations' traces, kept only
+/// for a trace whose root is in the window: its children start after it, so
+/// the window holds the whole trace. A trace cut by the window is read alone.
+fn complete_traces(observations: Vec<LangfuseObservation>, changed: &[&ConversationGroup]) -> TraceContent {
+    let wanted: HashSet<&str> = changed
+        .iter()
+        .flat_map(|g| g.trace_ids.iter().map(String::as_str))
+        .collect();
+    let mut rooted: HashSet<String> = HashSet::new();
+    let mut by_trace = TraceContent::new();
+    for observation in observations {
+        let Some(id) = trace_id(&observation)
+            .filter(|t| wanted.contains(t))
+            .map(str::to_string)
+        else {
+            continue;
+        };
+        if is_root(&observation) {
+            rooted.insert(id.clone());
+        }
+        by_trace.entry(id).or_default().push(observation);
+    }
+    by_trace.retain(|id, _| rooted.contains(id));
+    by_trace
 }
 
 /// Activity → one group per conversation, its traces and its latest `updatedAt`.
