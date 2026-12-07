@@ -1,6 +1,6 @@
 [package]
 name = "agent-blackbox"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
 description = "The black box of your coding agents: export every Claude Code, Hermes, Warp, oz or Langfuse conversation as one chronological JSONL, narrowed by time range or text."
 license = "MIT"
