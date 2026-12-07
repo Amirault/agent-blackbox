@@ -72,6 +72,12 @@ impl LangfuseObservationLister for FakeLister {
             .iter()
             .filter(|o| {
                 query
+                    .from_start_time
+                    .as_deref()
+                    .is_none_or(|from| o.get_str("startTime").is_some_and(|s| s >= from))
+            })
+            .filter(|o| {
+                query
                     .trace_id
                     .as_deref()
                     .is_none_or(|id| o.get_str("traceId") == Some(id))
@@ -689,4 +695,58 @@ fn until_enumerates_only_the_sessions_last_updated_up_to_it() {
     let enumerated: Vec<&str> = read.sessions.iter().map(|s| s.conversation_id.as_str()).collect();
     assert_eq!(enumerated, vec!["hermes-0412"]);
     assert_eq!(read.reads.keys().collect::<Vec<_>>(), vec!["hermes-0412"]);
+}
+
+// One content pass over the window
+
+/// Three session-less traces started inside the window, and one whose root
+/// started before it (only its answer is in the window).
+fn three_window_traces_and_one_cut() -> Vec<LangfuseObservation> {
+    let mut all = Vec::new();
+    for id in ["tr-a", "tr-b", "tr-c"] {
+        all.extend(trace(id, "", "2026-10-02T09:00:00.000Z", "prompt", "answer", None));
+    }
+    all.extend(trace(
+        "tr-cut",
+        "",
+        "2026-09-30T23:59:59.500Z",
+        "late prompt",
+        "late answer",
+        Some("2026-10-01T00:00:00.500Z"),
+    ));
+    all
+}
+
+#[test]
+fn given_more_traces_than_window_pages_when_sessions_are_read_then_the_window_is_listed_once_and_only_the_cut_trace_alone()
+ {
+    // Given
+    let (reader, queries) = create_reader(three_window_traces_and_one_cut());
+
+    // When
+    let read = reader
+        .read_sessions(&ReadSessionsOptions {
+            since: Some("2026-10-01".to_string()),
+            ..ReadSessionsOptions::default()
+        })
+        .expect("read sessions");
+
+    // Then
+    let fetched: Vec<RecordedQuery> = queries
+        .lock()
+        .expect("queries")
+        .iter()
+        .filter(|(kind, _)| *kind == "observations")
+        .cloned()
+        .collect();
+    let window = ObservationQuery {
+        from_start_time: Some("2026-10-01T00:00:00.000Z".to_string()),
+        ..ObservationQuery::default()
+    };
+    assert_eq!(
+        fetched,
+        vec![("observations", window), ("observations", by_trace("tr-cut"))]
+    );
+    let events: Vec<usize> = read.reads.values().map(|gather| gather.drafts.len()).collect();
+    assert_eq!(events, vec![2, 2, 2, 2]);
 }

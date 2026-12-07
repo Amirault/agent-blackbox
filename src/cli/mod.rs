@@ -213,9 +213,9 @@ fn reader_for(args: &CliArgs, source: Source) -> Box<dyn SessionReader> {
     match source {
         Source::ClaudeCode => Box::new(ClaudeCodeTranscriptReader::new(args.claude_root.clone())),
         Source::Hermes => Box::new(HermesConversationReader::new(args.hermes_db_path.clone())),
-        Source::Langfuse => Box::new(LangfuseConversationReader::new(LangfuseObservationClient::new(
-            args.langfuse_env.clone(),
-        ))),
+        Source::Langfuse => Box::new(LangfuseConversationReader::new(
+            LangfuseObservationClient::new(args.langfuse_env.clone()).with_time_slices(),
+        )),
         Source::Oz => Box::new(OzConversationReader::new(OzRuns::new(
             args.oz_runs
                 .iter()

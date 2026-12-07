@@ -465,3 +465,50 @@ fn no_credentials_fail_as_a_configuration_error_before_any_request() {
     );
     assert_eq!(server.requests().len(), 0, "{:?}", server.requests());
 }
+
+#[test]
+fn given_time_slices_when_a_window_of_three_and_a_half_hours_is_listed_then_four_slices_are_read_and_merged_once() {
+    // Given
+    let home = TempDir::new("lf-client-");
+    let now = crate::js::date::now_ms();
+    let from = crate::js::date::to_iso_string(now - 3.5 * 3_600_000.0).expect("valid date");
+    let recent = crate::js::date::to_iso_string(now - 3_600_000.0).expect("valid date");
+    let server = start_fake_langfuse(FakeServerOptions {
+        observations: (0..3)
+            .map(|i| {
+                with(
+                    any_observation(),
+                    &[
+                        ("id", Value::from(format!("obs-{i}"))),
+                        ("startTime", Value::from(recent.as_str())),
+                    ],
+                )
+                .to_json()
+            })
+            .collect(),
+        ..Default::default()
+    });
+
+    // When
+    let listed = client_for(&server.url, &home)
+        .with_time_slices()
+        .list_observations(&since(&from))
+        .expect("list");
+
+    // Then
+    assert_eq!(ids(&listed), vec!["obs-0", "obs-1", "obs-2"]);
+    let requests = server.requests();
+    let mut bounds: Vec<(Option<String>, Option<String>)> = requests
+        .iter()
+        .map(|r| {
+            (
+                r.param("fromStartTime").map(str::to_string),
+                r.param("toStartTime").map(str::to_string),
+            )
+        })
+        .collect();
+    bounds.sort();
+    assert_eq!(bounds.len(), 4);
+    assert_eq!(bounds.first().and_then(|b| b.0.clone()), Some(from));
+    assert_eq!(bounds.iter().filter(|b| b.1.is_none()).count(), 1);
+}
