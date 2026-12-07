@@ -391,3 +391,21 @@ fn generation_without_usage_details_records_no_usage() {
     // Then
     assert!(!drafts[0].meta.contains_key("usage"));
 }
+
+#[test]
+fn generation_whose_usage_counts_no_token_records_no_usage() {
+    // Given
+    let mut total_only = Object::new();
+    total_only.insert("total", 0.0);
+    total_only.insert("input", 0.0);
+    let reader = create_reader(vec![with(
+        generation("", &[("id", s("gen-empty"))]),
+        &[("output", Value::Null), ("usageDetails", Value::from(total_only))],
+    )]);
+
+    // When
+    let drafts = read(&reader);
+
+    // Then
+    assert_eq!(drafts.len(), 0);
+}

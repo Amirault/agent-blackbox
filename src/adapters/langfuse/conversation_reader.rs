@@ -440,11 +440,18 @@ fn usage_of(observation: &Object) -> Object {
     if let Some(details) = observation
         .get("usageDetails")
         .and_then(Value::as_object)
-        .filter(|d| !d.is_empty())
+        .filter(|d| counts_tokens(d))
     {
         usage.insert("usage", Value::from(details.clone()));
     }
     usage
+}
+
+/// Whether usage details count at least one token beyond their `total`.
+fn counts_tokens(details: &Object) -> bool {
+    details
+        .iter()
+        .any(|(key, value)| key != "total" && matches!(value, Value::Number(n) if *n > 0.0))
 }
 
 /// The agent each trace names in its metadata (`agent` on the trace's root observation).
