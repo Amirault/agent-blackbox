@@ -19,7 +19,7 @@ use crate::js::string::js_trim;
 use crate::js::{Value, date, json, path};
 
 const DEFAULT_HOST: &str = "https://cloud.langfuse.com";
-const CONTENT_FIELDS: &str = "core,basic,io,metadata,trace_context";
+const CONTENT_FIELDS: &str = "core,basic,io,metadata,trace_context,model,usage";
 const ACTIVITY_FIELDS: &str = "core,basic,time";
 const PAGE_LIMIT: &str = "1000";
 const MAX_RETRIES: u32 = 2;

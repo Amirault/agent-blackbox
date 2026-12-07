@@ -254,7 +254,7 @@ fn export_of_2350_observations_follows_the_cursor_and_writes_every_event_once_or
         })
         .collect();
     let some = |v: &str| Some(v.to_string());
-    let content = "core,basic,io,metadata,trace_context";
+    let content = "core,basic,io,metadata,trace_context,model,usage";
     assert_eq!(
         requests,
         vec![
