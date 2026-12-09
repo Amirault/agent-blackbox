@@ -177,8 +177,8 @@ Go through the `capture.sh` wrapper from **your project's** directory:
 
 It builds the release binary on first use, runs the CLI from your current directory
 and defaults `--out` to the **main git checkout's** `.agent-blackbox/` store, so an export
-made in a disposable git worktree survives the worktree's removal (Langfuse and oz exports
-land in its `langfuse/` and `oz/` sub-stores). Set
+made in a disposable git worktree survives the worktree's removal (Langfuse, Datadog and oz
+exports land in its `langfuse/`, `datadog/` and `oz/` sub-stores). Set
 `AGENT_BLACKBOX_CARGO_RUNNER="mise exec rust@stable --"` (or similar) to run cargo through a
 version manager, or `AGENT_BLACKBOX_BIN=/path/to/agent-blackbox` to use a prebuilt binary.
 Every other flag is passed through; an explicit `--out` wins.
@@ -485,7 +485,8 @@ change `SCHEMA_REV` and the 16 SHA-256 pins in `src/adapters/warp/proto_fetch.rs
 no `protoc` and no protobuf library are needed.
 
 Tests use file-backed fixture DBs (no real store needed) and an in-memory or loopback
-(`127.0.0.1`) fake of the Langfuse v2 endpoint (never the real API), and follow
+(`127.0.0.1`) fake of the Langfuse v2 and Datadog LLM Observability endpoints (never
+the real APIs), and follow
 Given/When/Then.
 
 ## Limitations
@@ -511,6 +512,13 @@ Given/When/Then.
   sees: a later update to an observation started before the cutoff, with no
   newer change in the window, stays stale in the file until a run without
   `--since`.
+- **Datadog keeps 15 days, and lists them on every run.** LLM Observability keeps
+  spans 15 days: a conversation older than that is no longer exported. The API
+  has no content-less listing, so a re-run reads every span of the window again
+  (only changed conversations are written).
+- **Claude Code's Datadog spans carry no text.** Its OpenTelemetry export sends
+  no prompt, answer, tool input nor tool output: a `--source datadog` export of
+  Claude Code sessions holds models, token counts and tool names only.
 - **Warp task events carry `last_modified_at` as `ts`** — the protobuf walk has
   no per-message timestamp yet, so a conversation's agent messages keep their
   source order under the causal sort.
