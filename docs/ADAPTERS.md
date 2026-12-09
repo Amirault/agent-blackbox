@@ -8,6 +8,7 @@ An adapter turns one agent runtime's session store into the common session forma
 | `hermes`      | `<HERMES_HOME>/state.db` (read-only, one read txn)     | a lineage root + continuations and delegate subagents   |
 | `langfuse`    | a Langfuse project, v2 observations API (read-only)    | a `sessionId`, else a session-less `traceId`            |
 | `warp`        | Warp's SQLite DB (`VACUUM INTO` snapshot, read-only)   | a `conversation_id`, subagent tasks and blocks included |
+| `datadog`     | Datadog LLM Observability, export API (read-only)      | a `session_id` tag, else a session-less `trace_id`      |
 | `oz`          | headless `oz agent run` runs: `oz run get` + `oz run conversation get` (or saved JSON) | one run's conversation |
 
 Event mapping per source is documented in [REFERENCE.md](REFERENCE.md#what-it-does).

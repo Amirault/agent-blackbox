@@ -20,6 +20,8 @@ mod claude_code_session_reader;
 mod claude_code_transcript_reader;
 mod collapse_deltas;
 mod compact;
+mod datadog_conversation_reader;
+mod datadog_span_client;
 mod extract_sessions;
 mod format_session_report;
 mod hermes_conversation_reader;

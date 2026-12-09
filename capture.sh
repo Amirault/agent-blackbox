@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # capture.sh — run agent-blackbox from any directory of your project.
 #
-# Usage: capture.sh --source warp|claude-code|hermes|langfuse|oz [cli flags...]
+# Usage: capture.sh --source warp|claude-code|hermes|langfuse|datadog|oz [cli flags...]
 #
 # - Runs the CLI from the caller's working directory, so relative paths resolve
 #   relative to YOUR project, not to this tool.
@@ -10,7 +10,7 @@
 # - Defaults --out to <project>/.agent-blackbox, where <project> is the MAIN git checkout of
 #   the caller's repository: an export made in a disposable git worktree survives its removal
 #   (the decay-safe merge reads that store). Outside git, ./.agent-blackbox is used.
-#   --source langfuse and --source oz use their langfuse/ and oz/ sub-stores (files land in
+#   --source langfuse, datadog and oz use their langfuse/, datadog/ and oz/ sub-stores (files land in
 #   <sub-store>/sessions/). An explicit --out wins.
 # - Set AGENT_BLACKBOX_CARGO_RUNNER (e.g. "mise exec rust@1.99.1 --") to run cargo through a
 #   version manager, or AGENT_BLACKBOX_BIN to use a prebuilt binary.
@@ -83,8 +83,8 @@ previous_arg=""
 for arg in "$@"; do
   case "${arg}" in
     --out | --out=* | -h | --help) needs_default_out=0 ;;
-    --source=langfuse | --source=oz) sub_store="${arg#--source=}" ;;
-    langfuse | oz) if [[ "${previous_arg}" == "--source" ]]; then sub_store="${arg}"; fi ;;
+    --source=langfuse | --source=datadog | --source=oz) sub_store="${arg#--source=}" ;;
+    langfuse | datadog | oz) if [[ "${previous_arg}" == "--source" ]]; then sub_store="${arg}"; fi ;;
     *) ;;
   esac
   previous_arg="${arg}"
