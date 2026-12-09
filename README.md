@@ -164,7 +164,7 @@ flowchart LR
     S1[(Claude Code<br/>transcripts)] --> R{{"read-only<br/>reader per source"}}
     S2[(Hermes<br/>state.db)] --> R
     S3[(Warp<br/>SQLite)] --> R
-    S4[(Langfuse · oz<br/>APIs)] --> R
+    S4[(Langfuse · Datadog · oz<br/>APIs)] --> R
     R --> U["filter by time / text<br/>order causally<br/>merge with stored file"]
     U --> O[["sessions/&lt;id&gt;.jsonl"]]
 ```
@@ -215,7 +215,8 @@ git clone https://github.com/Amirault/agent-blackbox.git ~/tools/agent-blackbox
 - Live stores are opened **read-only** — Warp through a `VACUUM INTO` snapshot deleted afterwards,
   Hermes through one read-only transaction; Claude Code transcripts are plain files.
 - Nothing is sent anywhere. The only thing written is the output directory. The `langfuse`
-  source only reads your project (`GET` requests to `LANGFUSE_HOST` with your keys); the `oz`
+  source only reads your project (`GET` requests to `LANGFUSE_HOST` with your keys), the `datadog`
+source your LLM Observability spans (`GET` requests to the `DD_SITE` API with your keys); the `oz`
   source only runs `oz run get` and `oz run conversation get` with your existing `oz` login.
 - Exports hold your **raw prompts and tool output**: keep the output directory out of git (add
   `.agent-blackbox/` to your `.gitignore`) and review a file before sharing it.
@@ -234,6 +235,7 @@ Measured on one developer's real stores (Apple silicon laptop, release build, `/
 | Warp, first export | 626 MB database → 514 conversations, 93,721 events | 14 s | 2.5 GB |
 | Warp, re-run, nothing changed | same | 2.4 s | 590 MB |
 | Langfuse Cloud, 30 days (`--since`) | 3,805 sessions, 232,292 events | 5.4 min (network-bound) | 2.4 GB |
+| Datadog EU, 15-day retention window | 870 sessions, 25,041 events | 75 s (network-bound, re-run too) | 630 MB |
 
 A first export holds the changed conversations in memory until it writes them; later runs only
 read what changed. Warp runs include SQLite's read-only `VACUUM INTO` snapshot. The release binary
