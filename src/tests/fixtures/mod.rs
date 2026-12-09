@@ -2,6 +2,8 @@
 
 #![allow(dead_code)]
 
+pub mod datadog_spans;
+pub mod fake_datadog_server;
 pub mod fake_langfuse_server;
 pub mod fake_source;
 pub mod fixture_db;

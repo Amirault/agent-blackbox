@@ -22,13 +22,13 @@ impl From<Output> for CliResult {
 }
 
 /// Run the CLI with `args` from `cwd`, adding `env` and removing `unset`
-/// variables (every `LANGFUSE_*` variable is always removed, and `HOME` must
+/// variables (every `LANGFUSE_*` and `DD_*` variable is always removed, and `HOME` must
 /// be set by callers that read credentials).
 pub fn run_cli(args: &[&str], cwd: &str, env: &[(&str, &str)]) -> CliResult {
     let mut command = Command::new(env!("CARGO_BIN_EXE_agent-blackbox"));
     command.args(args).current_dir(cwd);
     for (name, _) in std::env::vars() {
-        if name.starts_with("LANGFUSE_") {
+        if name.starts_with("LANGFUSE_") || name.starts_with("DD_") {
             command.env_remove(name);
         }
     }

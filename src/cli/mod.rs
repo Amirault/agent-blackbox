@@ -5,6 +5,8 @@
 pub mod report;
 
 use crate::adapters::claude_code::transcript_reader::ClaudeCodeTranscriptReader;
+use crate::adapters::datadog::conversation_reader::DatadogConversationReader;
+use crate::adapters::datadog::span_client::DatadogSpanClient;
 use crate::adapters::hermes::conversation_reader::HermesConversationReader;
 use crate::adapters::jsonl::session_store::JsonlSessionStore;
 use crate::adapters::langfuse::conversation_reader::LangfuseConversationReader;
@@ -35,6 +37,7 @@ pub struct CliArgs {
     pub source: Option<String>,
     pub claude_root: Option<String>,
     pub langfuse_env: Option<String>,
+    pub datadog_env: Option<String>,
     pub oz_runs: Option<String>,
     pub oz_dir: Option<String>,
     pub since: Option<String>,
@@ -81,18 +84,18 @@ impl Outcome {
     }
 }
 
-const USAGE: &str = "usage: agent-blackbox --source warp|claude-code|hermes|langfuse|oz [--since <ISO-8601>] [--until <ISO-8601>] [--grep <text> [--kind <kinds>]] [--conversation <cid>] [--no-merge] [--out dir] [--db-path path] [--claude-root dir] [--hermes-db-path path] [--langfuse-env file] [--oz-runs id,…] [--oz-dir dir]";
+const USAGE: &str = "usage: agent-blackbox --source warp|claude-code|hermes|langfuse|datadog|oz [--since <ISO-8601>] [--until <ISO-8601>] [--grep <text> [--kind <kinds>]] [--conversation <cid>] [--no-merge] [--out dir] [--db-path path] [--claude-root dir] [--hermes-db-path path] [--langfuse-env file] [--datadog-env file] [--oz-runs id,…] [--oz-dir dir]";
 
-const SOURCE_REQUIRED: &str =
-    "error: --source is required for extraction (\"warp\", \"claude-code\", \"hermes\", \"langfuse\", or \"oz\")";
+const SOURCE_REQUIRED: &str = "error: --source is required for extraction (\"warp\", \"claude-code\", \"hermes\", \"langfuse\", \"datadog\", or \"oz\")";
 
-const STRING_OPTIONS: [&str; 13] = [
+const STRING_OPTIONS: [&str; 14] = [
     "out",
     "db-path",
     "hermes-db-path",
     "source",
     "claude-root",
     "langfuse-env",
+    "datadog-env",
     "oz-runs",
     "oz-dir",
     "since",
@@ -119,6 +122,7 @@ fn set_string(args: &mut CliArgs, name: &str, value: String) {
         "source" => &mut args.source,
         "claude-root" => &mut args.claude_root,
         "langfuse-env" => &mut args.langfuse_env,
+        "datadog-env" => &mut args.datadog_env,
         "oz-runs" => &mut args.oz_runs,
         "oz-dir" => &mut args.oz_dir,
         "since" => &mut args.since,
@@ -216,6 +220,9 @@ fn reader_for(args: &CliArgs, source: Source) -> Box<dyn SessionReader> {
         Source::Langfuse => Box::new(LangfuseConversationReader::new(
             LangfuseObservationClient::new(args.langfuse_env.clone()).with_time_slices(),
         )),
+        Source::Datadog => Box::new(DatadogConversationReader::new(DatadogSpanClient::new(
+            args.datadog_env.clone(),
+        ))),
         Source::Oz => Box::new(OzConversationReader::new(OzRuns::new(
             args.oz_runs
                 .iter()
@@ -235,7 +242,7 @@ fn reader_for(args: &CliArgs, source: Source) -> Box<dyn SessionReader> {
 fn parse_source(value: &str) -> Result<Source, Outcome> {
     Source::parse(value).ok_or_else(|| {
         Outcome::usage_error(vec![format!(
-            "error: --source must be \"warp\", \"claude-code\", \"hermes\", \"langfuse\", or \"oz\" (got \"{value}\")"
+            "error: --source must be \"warp\", \"claude-code\", \"hermes\", \"langfuse\", \"datadog\", or \"oz\" (got \"{value}\")"
         )])
     })
 }
@@ -311,7 +318,7 @@ fn grep_kinds(args: &CliArgs) -> Result<Vec<String>, Outcome> {
 }
 
 /// The export: exit 2 for a source configuration error (missing
-/// Langfuse credentials), 1 for a read failure or zero sessions, 0 otherwise.
+/// Langfuse or Datadog credentials), 1 for a read failure or zero sessions, 0 otherwise.
 fn export_sessions(args: &CliArgs, source: Source, grep_kinds: Vec<String>) -> Outcome {
     let Some(extracted_at) = date::to_iso_string(date::now_ms()) else {
         return Outcome::error(vec!["error: the system clock is out of range".to_string()], 1);

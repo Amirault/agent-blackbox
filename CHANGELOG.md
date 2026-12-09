@@ -4,6 +4,18 @@ All notable changes to agent-blackbox. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `--source datadog`: the sessions of a Datadog LLM Observability organization,
+  read-only through the export API (`GET /api/v2/llm-obs/v1/spans/events`). A
+  conversation is a span's `session_id` tag, else its trace. A root `agent`
+  input is the `query`, an `llm` output an `agent_message` with its `model` and
+  token counts, a `tool` span a `tool_call` and its `tool_result`. Credentials: `DD_API_KEY`, `DD_APP_KEY`
+  and `DD_SITE` from the environment, `--datadog-env`, or
+  `~/.config/datadog/capture.env`. `capture.sh` stores it in `datadog/`.
+
 ## [0.7.0] — 2026-12-07
 
 ### Added
