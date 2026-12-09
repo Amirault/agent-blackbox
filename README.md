@@ -4,7 +4,7 @@
 
 ### The black box of your coding agents. Every session they ran, back in one place.
 
-Claude Code · Hermes · Warp (incl. headless `oz` runs) · Langfuse → one chronological, greppable JSONL per conversation.
+Claude Code · Hermes · Warp (incl. headless `oz` runs) · Langfuse · Datadog LLM Observability → one chronological, greppable JSONL per conversation.
 
 [![CI](https://github.com/Amirault/agent-blackbox/actions/workflows/ci.yml/badge.svg)](https://github.com/Amirault/agent-blackbox/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -17,7 +17,7 @@ Claude Code · Hermes · Warp (incl. headless `oz` runs) · Langfuse → one chr
 You work with AI agents all day. Weeks later you want to know what actually happened — which
 prompt led to that change, which commands ran, how long a task took, what the agent said before
 it gave up. That history exists, but every runtime keeps it in its own place and shape: Claude
-Code in JSONL transcripts, Hermes and Warp in SQLite, server-side agents in Langfuse. Some of them
+Code in JSONL transcripts, Hermes and Warp in SQLite, server-side agents in Langfuse or Datadog. Some of them
 quietly forget it.
 
 **agent-blackbox reads them all, read-only, and writes every conversation to one JSONL file** —
@@ -54,7 +54,7 @@ agent-blackbox --source claude-code --out .agent-blackbox
 # 87 sessions: 87 written, 0 unchanged, 0 untouched
 ```
 
-`--source` is `claude-code`, `hermes`, `warp`, `langfuse` or `oz` (headless Warp runs).
+`--source` is `claude-code`, `hermes`, `warp`, `langfuse`, `datadog` or `oz` (headless Warp runs).
 
 **2 · Narrow it down**
 
@@ -101,6 +101,7 @@ Filters combine. Dates are UTC: `2026-11-01`, `2026-11-01T09:30:00Z` or `2026-11
 | `hermes`      | `<HERMES_HOME>/state.db` (SQLite, read-only)              | a session, its compression continuations and delegate subagents included |
 | `langfuse`    | a Langfuse project, v2 observations API (read-only)       | a Langfuse session, else a session-less trace; records the `userId` |
 | `warp`        | Warp's local SQLite DB (macOS), via a read-only snapshot  | a conversation, subagents included; assistant text recovered from protobuf blobs, fields named from Warp's schema (fetched once) |
+| `datadog`     | Datadog LLM Observability, export API (read-only)         | a `session_id` tag, else a session-less trace; records the user |
 | `oz`          | headless `oz agent run` runs, through the `oz` CLI or saved JSON | one run, with its token usage                      |
 
 Your agent isn't listed? [Write the next adapter](docs/ADAPTERS.md) — one `SessionReader`
@@ -137,6 +138,20 @@ from `LANGFUSE_HOST` (default `https://cloud.langfuse.com`), `LANGFUSE_PUBLIC_KE
 
 ```bash
 agent-blackbox --source langfuse --since 2026-11-01
+```
+
+</details>
+
+<details>
+<summary><b>🐶 Datadog LLM Observability</b></summary>
+
+For agents traced to [Datadog LLM Observability](https://docs.datadoghq.com/llm_observability/)
+(Claude Code's OpenTelemetry export included). Credentials come from `DD_API_KEY`,
+`DD_APP_KEY` and `DD_SITE` (default `datadoghq.com`) — the environment first, then
+`--datadog-env <file>`, then `~/.config/datadog/capture.env`. Keys are never printed nor written.
+
+```bash
+agent-blackbox --source datadog --since 2026-12-01
 ```
 
 </details>

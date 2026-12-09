@@ -1,5 +1,5 @@
 //! agent-blackbox: export every coding-agent conversation — from Claude Code,
-//! Hermes, Warp, oz or Langfuse — as one chronological JSONL file each,
+//! Hermes, Warp, oz, Langfuse or Datadog — as one chronological JSONL file each,
 //! narrowed by time range, text or conversation.
 //!
 //! Ports & adapters: [`domain`] holds the pure models and rules, [`usecases`]

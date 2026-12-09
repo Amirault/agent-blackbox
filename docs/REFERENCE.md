@@ -13,6 +13,8 @@ Supported sources:
 - `hermes`: Hermes' canonical `<HERMES_HOME>/state.db` SQLite store.
 - `langfuse`: a Langfuse project (e.g. an agent tracing from a server), read
   through the v2 observations endpoint (`GET /api/public/v2/observations`).
+- `datadog`: a Datadog LLM Observability organization, read through the
+  export API (`GET /api/v2/llm-obs/v1/spans/events`).
 - `oz`: headless Warp `oz agent run` runs, read from Warp's server through the
   `oz` CLI, or from runs saved as JSON.
 
@@ -44,6 +46,16 @@ It is schema-less where a source schema is opaque (notably Warp's protobuf
      A `GENERATION` carries `meta.model` and `meta.usage` (its `usageDetails`,
      e.g. `input`, `output`, `cache_read_input_tokens`) when Langfuse recorded
      them; one with usage but no text is an `agent_message` with empty content.
+   - Datadog LLM Observability spans → a root `agent` span's input (`query`)
+     and output (`agent_message`), an `llm` span's output (`agent_message`,
+     with `meta.model` and `meta.usage`, its `*_tokens` metrics; one with tokens
+     but no text has empty content), a `tool` span's input and output
+     (`tool_call` / `tool_result`, sharing `meta.tool_call_id` = its
+     `metadata.tool_id`, else its span id; a tool recorded without input —
+     Claude Code's default — is named by its tool). Other spans (`task`,
+     `workflow`, sub-agents) write no event. Inputs are stamped at the span's
+     start, outputs at its end; every event carries `meta.span_id`,
+     `span_kind`, `trace_id` and `ml_app`.
    - Oz: every message of the conversation's steps (nested steps included, in
      `timestamp` order) → a user `text` is the `query`, an assistant `text` an
      `agent_message`, an assistant `action` a `command` when it is
@@ -89,6 +101,12 @@ What one conversation holds, per source:
   session, and a changed session first lists its roots by `sessionId`, so its
   file also holds its traces started before the cutoff. The header records the
   session's `userId` as `user`.
+- **Datadog** — a `session_id:` tag, or a trace without session, named by its
+  `trace_id`. One listing (from `--since` on, else the 15-day retention window)
+  enumerates them; the stamp is
+  the latest span end. With `--since`, a changed session is listed again by
+  its `session_id` tag, so its file also holds its spans started before the
+  cutoff. The header records the `user.email` tag as `user`.
 - **Oz** — one run's conversation, stamped with the run's `updated_at`.
 - **Warp** — one `conversation_id`; subagent tasks and blocks share it. The stamp
   is the `MAX` of `agent_conversations.last_modified_at` and
@@ -115,7 +133,8 @@ filesystem copy of a live WAL database for `--hermes-db-path`; use a SQLite
 backup or `VACUUM INTO` when a copied fixture is required.
 
 Langfuse is only read (`GET /api/public/v2/observations`): nothing is written to
-the project, and the keys are never printed nor written to a file.
+the project, and the keys are never printed nor written to a file. Datadog is
+only read the same way (`GET /api/v2/llm-obs/v1/spans/events`).
 
 ---
 
@@ -125,6 +144,8 @@ the project, and the keys are never printed nor written to a file.
   a readable store)
 - A Rust toolchain (`cargo`, stable >= 1.88) to build the binary, or a prebuilt binary
 - A Langfuse project and its public/secret keys (for `--source langfuse`)
+- A Datadog API key and application key, the latter with the LLM Observability
+  read scope (for `--source datadog`)
 - The `oz` CLI, logged in (for `--source oz --oz-runs`)
 
 For `--source warp`, the default Warp DB path is:
@@ -189,6 +210,12 @@ outside any repository). Missing keys exit `2`; an API or network failure exits 
 naming the HTTP status and host (`error: Langfuse API 401 at https://cloud.langfuse.com`)
 and leaves the stored files untouched.
 
+**Datadog.** Reads with `DD_API_KEY`, `DD_APP_KEY` and `DD_SITE` (default
+`datadoghq.com`, e.g. `datadoghq.eu`; a full URL names the API host itself), each taken from the
+environment, else the `--datadog-env` file, else `~/.config/datadog/capture.env`.
+Missing keys exit `2`; an API or network failure exits `1` naming the HTTP status
+and host (`error: Datadog API 403 at https://api.datadoghq.com`).
+
 **Oz.** A headless `oz agent run` writes only its shell commands to Warp's local SQLite;
 Warp's server keeps the run and its conversation. Give the runs as
 `--oz-runs <run-id>[,<run-id>…]` (the ids printed on the first lines of `oz agent run`),
@@ -216,7 +243,7 @@ stdout.
 
 | Flag                      | Description                                                                                                         |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `--source <source>`       | `warp`, `claude-code`, `hermes`, `langfuse`, or `oz`; required.                                                     |
+| `--source <source>`       | `warp`, `claude-code`, `hermes`, `langfuse`, `datadog`, or `oz`; required.                                          |
 | `--since <ISO-8601>`      | Only conversations whose last activity is at/after it.                                                              |
 | `--until <ISO-8601>`      | Only conversations whose last activity is at/before it; a bare date includes that whole day.                        |
 | `--grep <text>`           | Only conversations with an event whose content contains the text, ignoring case.                                   |
@@ -228,6 +255,7 @@ stdout.
 | `--claude-root <dir>`     | Override Claude Code transcript root (`--source claude-code`, default `~/.claude/projects`).                        |
 | `--hermes-db-path <path>` | Override Hermes `state.db` (`--source hermes`, default `$HERMES_HOME/state.db`).                                    |
 | `--langfuse-env <file>`   | Langfuse credentials file read after the environment (`--source langfuse`, then `~/.config/langfuse/capture.env`). |
+| `--datadog-env <file>`    | Datadog credentials file read after the environment (`--source datadog`, then `~/.config/datadog/capture.env`).   |
 | `--oz-runs <ids>`         | Comma-separated `oz agent run` run ids, read through the `oz` CLI (`--source oz`).                                  |
 | `--oz-dir <dir>`          | Directory of saved runs, one `{"run":…,"conversation":…}` per `*.json` file (`--source oz`).                       |
 | `-h, --help`              | Print usage.                                                                                                        |
@@ -237,8 +265,8 @@ stdout.
 | Code | Meaning |
 | ---- | ------- |
 | `0`  | At least one conversation written, or everything already up to date. |
-| `1`  | Zero conversations enumerated (`--since` too recent, `--until` too early, unknown `--conversation`) or none matching `--grep`, or a read/guard failure (a Langfuse API or `oz` failure included; stored files untouched). |
-| `2`  | Usage error (bad or missing flag, unparseable `--since` or `--until`, empty `--grep`, `--kind` without `--grep` or with an unknown kind, an oz run id that starts with `-`, `--source oz` without `--oz-runs` / `--oz-dir`), or missing Langfuse credentials. |
+| `1`  | Zero conversations enumerated (`--since` too recent, `--until` too early, unknown `--conversation`) or none matching `--grep`, or a read/guard failure (a Langfuse or Datadog API or `oz` failure included; stored files untouched). |
+| `2`  | Usage error (bad or missing flag, unparseable `--since` or `--until`, empty `--grep`, `--kind` without `--grep` or with an unknown kind, an oz run id that starts with `-`, `--source oz` without `--oz-runs` / `--oz-dir`), or missing Langfuse or Datadog credentials. |
 
 ---
 
@@ -289,7 +317,8 @@ file ends with a trailing newline.
 ```
 
 `last_modified` is the source-native last-activity stamp. `user` is added only
-when the source records who ran the conversation (Langfuse `userId`).
+when the source records who ran the conversation (Langfuse `userId`, Datadog
+`user.email` tag).
 
 **Every subsequent line — one event:**
 
@@ -321,7 +350,8 @@ Fields:
   `is_sidechain`, `claude_version`, `input`, `message_id`, `message_kind`
   (Claude Code); `message_id`,
   `message_event_index`, `active`, `compacted`, `input` (Hermes); `session_source`
-  (Langfuse); `run_id`, `usage` (oz).
+  (Langfuse); `span_id`, `span_kind`, `trace_id`, `ml_app`, `usage`
+  (Datadog); `run_id`, `usage` (oz).
 - Content is kept whole: prompts, tool inputs, tool results and command outputs
   are never truncated. Only Warp agent messages (see Compaction) and oz values
   over 2,000 characters are shortened, with the original length noted.
@@ -422,6 +452,7 @@ src/
     claude_code/          — Claude Code transcripts
     hermes/               — Hermes state.db
     langfuse/             — Langfuse reader, HTTP client and the lister port it injects
+    datadog/              — Datadog LLM Observability reader, HTTP client and its lister port
     oz/                   — oz runs reader and the run store (oz CLI or saved JSON)
     warp/                 — Warp reader, read-only snapshot, table readers, protobuf walk,
                             schema overlay, delta collapsing, envelope dedupe

@@ -3,6 +3,8 @@
 
 pub mod claude_code;
 pub mod compact;
+pub mod datadog;
+pub mod env_file;
 pub mod hermes;
 pub mod jsonl;
 pub mod langfuse;

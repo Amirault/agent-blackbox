@@ -94,6 +94,7 @@ pub enum Source {
     ClaudeCode,
     Hermes,
     Langfuse,
+    Datadog,
     Oz,
 }
 
@@ -104,6 +105,7 @@ impl Source {
             Source::ClaudeCode => "claude-code",
             Source::Hermes => "hermes",
             Source::Langfuse => "langfuse",
+            Source::Datadog => "datadog",
             Source::Oz => "oz",
         }
     }
@@ -114,6 +116,7 @@ impl Source {
             "claude-code" => Some(Source::ClaudeCode),
             "hermes" => Some(Source::Hermes),
             "langfuse" => Some(Source::Langfuse),
+            "datadog" => Some(Source::Datadog),
             "oz" => Some(Source::Oz),
             _ => None,
         }

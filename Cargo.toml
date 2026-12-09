@@ -1,15 +1,15 @@
 [package]
 name = "agent-blackbox"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2024"
-description = "The black box of your coding agents: export every Claude Code, Hermes, Warp, oz or Langfuse conversation as one chronological JSONL, narrowed by time range or text."
+description = "The black box of your coding agents: export every Claude Code, Hermes, Warp, oz, Langfuse or Datadog conversation as one chronological JSONL, narrowed by time range or text."
 license = "MIT"
 authors = ["Tony Amirault"]
 repository = "https://github.com/Amirault/agent-blackbox"
 homepage = "https://github.com/Amirault/agent-blackbox"
 readme = "README.md"
 exclude = ["docs/demo/*", ".github/*"]
-keywords = ["ai-agents", "claude-code", "transcripts", "langfuse", "warp"]
+keywords = ["ai-agents", "claude-code", "transcripts", "langfuse", "datadog"]
 categories = ["command-line-utilities", "development-tools"]
 rust-version = "1.88"
 
